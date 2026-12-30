@@ -1,20 +1,49 @@
 {
   "name": "parametric-house",
   "productName": "Parametric House",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Concept calculator for a single-storey timber frame house",
   "author": "DeivisBara",
   "private": true,
-  "repository": { "type": "git", "url": "https://github.com/DeivisBara/ParametricHouse.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DeivisBara/ParametricHouse.git"
+  },
   "main": "main.js",
-  "scripts": { "start": "electron .", "dist": "electron-builder --publish never" },
-  "devDependencies": { "electron": "^45.0.0", "electron-builder": "^26.0.0" },
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
   "build": {
     "appId": "lv.parametrichouse.app",
-    "files": ["main.js"],
-    "extraResources": [{ "from": "../standalone/ParametricHouse.html", "to": "ParametricHouse.html" }],
-    "win": { "target": "portable" },
-    "mac": { "target": "dmg" },
-    "linux": { "target": "AppImage", "category": "Engineering" }
+    "files": [
+      "main.js"
+    ],
+    "extraResources": [
+      {
+        "from": "../standalone/ParametricHouse.html",
+        "to": "ParametricHouse.html"
+      }
+    ],
+    "win": {
+      "target": "portable"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Engineering"
+    },
+    "productName": "Parametric House",
+    "artifactName": "ParametricHouse-${version}-${os}-${arch}.${ext}",
+    "electronLanguages": [
+      "en-US",
+      "lv"
+    ]
   }
 }

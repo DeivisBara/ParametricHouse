@@ -105,7 +105,7 @@ def joist_screws(j, c):
     T, ax = c.h1 * c.jh / c.jb / math.cos(math.radians(30)), fx.design(fx.screw_pull(6, 80, 385, 60) / 1000)
     k.row("Rolling over, one screw pulled", "EC5 8.7.2", T, ax, T / ax)
     k.must("Screw in the beam, straight down", "EC5 8.7.2, 6d", 78, 36).must("Screw to beam edge", "EC5 table 8.2, 4d", 25, 24).must("Between screws", "EC5 table 8.2, 5d", 2 * y, 30)
-    k.need(.09, ("Screw 6×160", 2, .22), ("Blocking 45×{}, its share".format(c.jh), 1, 2.5))
+    k.need(.09, ("Screw 6×160", 2, .22), ("Blocking 45×{}".format(c.jh), 1, 2.5))
     return k.say("One screw from each side, at 30° from upright, starting 60 mm above the beam. They cross inside the joist.", "Solid blocking between joists over every beam and at 2.4 m spacing: without it the joists can roll over.")
 
 
@@ -127,7 +127,7 @@ def joist_ties(j, c):
     net = .9 * (39 - 4.5) * 1.5 * 330 / GM2 / 1000
     k.row("Rolling over, 4 nails of one tie", "EC5 8.2.3", roll, 4 * v, roll / (4 * v)).row("Tie steel at the holes", "EC3 6.2.3", roll, net, roll / net)
     k.must("Nail to beam edge", "EC5 table 8.2, 7d", 40, 28)
-    k.need(.14, ("Twisted tie 40×1.5×170", 2, .55), ("Anchor nail 4×40", 16, .03), ("Blocking 45×{}, its share".format(c.jh), 1, 2.5))
+    k.need(.14, ("Twisted tie 40×1.5×170", 2, .55), ("Anchor nail 4×40", 16, .03), ("Blocking 45×{}".format(c.jh), 1, 2.5))
     return k.say("Two ties at opposite corners of the crossing, four 4×40 anchor nails in each end.", "Solid blocking between joists over every beam and at 2.4 m spacing: without it the joists can roll over.")
 
 
@@ -142,7 +142,7 @@ def joist_nails(j, c):
     T = c.h1 * c.jh / c.jb / math.cos(math.radians(30))
     k.row("Rolling over, two smooth nails pulled", "EC5 8.3.2", T, 2 * p, T / (2 * p))
     k.must("Nail in the beam", "EC5 8.3.1.2, 8d", 48, 27.2).must("Between nails", "EC5 table 8.2, 0.7 × 5d", 16, 11.9)
-    k.need(.06, ("Nail 3.4×100", 4, .015), ("Blocking 45×{}, its share".format(c.jh), 1, 2.5))
+    k.need(.06, ("Nail 3.4×100", 4, .015), ("Blocking 45×{}".format(c.jh), 1, 2.5))
     return k.say("Two skew nails from each side, set apart so that they do not meet.", "Smooth nails give way slowly under a lasting pull (EC5 8.3.2), so the blocking has to stop the rolling.")
 
 
@@ -168,7 +168,7 @@ def joist_ledger(j, c):
     n = fx.wood_screw(55, 108, 5, 3.2)[0] * .707 + fx.design(fx.screw_pull(5, 45, 385, 45) / 1000) * .707
     k.row("Joist pulled out by wind, 2 skew screws 5×110", "EC5 8.7.3", c.h1, 2 * n, c.h1 / (2 * n))
     k.must("Screw to strip edge", "EC5 table 8.2, 4d", 25, 24).must("Beam below the strip", "to protect its lower edge", z1 - 70, 2)
-    k.need(.15, ("Strip 45×70 C24, m", .6, .045 * .07 * 385), ("Screw 6×120", 3, .16), ("Screw 5×110", 2, .11))
+    k.need(.15, ("Strip 45×70 C24, m", .6, .045 * .07 * 385), ("Screw 6×120", 3, .15), ("Screw 5×110", 2, .11))
     return k.say("Screw the strip to the beam first: its top is the joist depth below the top of the beam.", "Two skew screws hold every joist end.", "Cut joists 3 to 5 mm short and set them 5 mm proud of the glulam: sawn wood shrinks more.")
 
 
@@ -281,7 +281,7 @@ def stud_small(j, c):
     k.row("Angle legs bending open under uplift", "EC3 6.2.5", U, fo, U / fo)
     b = math.hypot(pull, U) / (6 * ap)
     k.row("Uplift and suction together", "EC5 8.2.3", b, 1, b, "")
-    k.need(.1, ("Angle 70×70×55×2", 2, .42), ("Anchor nail 4×40", 12, .03))
+    k.need(.1, ("Angle 70×70×55×2", 2, .6), ("Anchor nail 4×40", 12, .03))
     return k.say("Two light angles at each stud end, one on each side, three 4×40 anchor nails in each leg.")
 
 
@@ -363,7 +363,7 @@ def lintel_screws(j, c):
     b = math.hypot(c.Fw, c.Uw / 2) / (4 * v)
     k.row("Uplift and suction together", "EC5 8.28", b, 1, b, "")
     k.must("Screw and lintel grain, degrees", "EC5 8.7.2", ang, 28, "°").must("Between screws", "EC5 table 8.2, 5d", 48, 30).must("Screw in the full stud", "EC5 8.7.2, 6d", 120 - 45 * math.hypot(1, t), 36)
-    k.need(.08, ("Screw 6×120", 4, .16), ("Nail 3.1×80", 3 * c.n, .012))
+    k.need(.08, ("Screw 6×120", 4, .15), ("Nail 3.1×80", 3 * c.n, .012))
     return k.say("{} short stud{} under each end, nailed to the full stud with 3.1×80 every 300 mm.".format(c.n, "s" if c.n > 1 else ""), "Two skew screws from the outside and two from the inside, 45 mm from the end of the lintel, into the full stud.")
 
 
@@ -469,7 +469,7 @@ def noggings(j, c):
     k.row("Cross piece bending", "EC5 6.1.6", M, W * 24 * .9 / 1.3 / 1e6, M / (W * 24 * .9 / 1.3 / 1e6), "kNm")
     k.must("Screw in the cross piece", "EC5 8.7.2, 6d", c.ln - 45 - c.osb, 36)
     n = math.ceil(c.p["height"] / .6)
-    k.need(.07 * n + .1, ("Cross piece 45×95, 0.56 m", n, .045 * .095 * .56 * 385), ("Screw 6×{}".format(c.ln), 2 * n, .12), ("Screw 5×90", 2 * n, .08), ("Tie plate", 1, 1.1), ("Anchor nail 4×40", 12 if not inner else 8, .03))
+    k.need(.07 * n + .1, ("Cross piece 45×95, 0.56 m", n, .045 * .095 * .56 * 385), ("Screw 6×{}".format(c.ln), 2 * n, .12 if c.ln == 100 else .11), ("Screw 5×90", 2 * n, .08), ("Tie plate", 1, 1.1), ("Anchor nail 4×40", 12 if not inner else 8, .03))
     return k.say("A flat cross piece every 600 mm, flush with the room side of the studs, two skew screws at each end.", "Two 6×{} screws through the end stud into each.".format(c.ln), "Drawn closer together than real, to show two of them.", *(["Fill the wool behind the cross pieces before they go in."] if not inner else []), *c.note)
 
 
@@ -487,7 +487,7 @@ def wall_bolts(j, c):
     k.row("Washer pressing into the end stud", "EC5 8.5.2", f, w, f / w)
     k.must("Thread in the drive-in nut", "maker's data", 20, 12).must("Bolt to stud edge", "EC5 table 8.4, 3d", 35, 24)
     n = math.ceil(c.p["height"] / .6)
-    k.need(.04 * n + .12, ("Backing stud 45×{}, its cost".format(145 if not inner else 95), 1, .045 * (.145 if not inner else .095) * c.p["height"] * 385), ("Bolt M8×100 with washer and drive-in nut", n, .75), ("Tie plate", 1, 1.1), ("Anchor nail 4×40", 12 if not inner else 8, .03))
+    k.need(.04 * n + .12, ("Backing stud 45×{}".format(145 if not inner else 95), 1, .045 * (.145 if not inner else .095) * c.p["height"] * 385), ("Bolt M8×100 with washer and drive-in nut", n, .75), ("Tie plate", 1, 1.1), ("Anchor nail 4×40", 12 if not inner else 8, .03))
     return k.say("Hammer drive-in nuts M8 into the back of the backing stud before it is set.", "Bolt the end stud every 600 mm. The heads sit below the wall board, behind a small cover.", "To move the wall: take off the board strip, undo the bolts and the tie plate.", *c.note)
 
 
@@ -498,7 +498,7 @@ def floor_nails(j, c):
         k.put("nail", (18 if i % 2 else -18, y, 68), (18 if i % 2 else -18, y, -32), 4)
     k.row("Each 4×100 ring nail, " + m, "EC5 8.2.2", c.each * .3, v, c.each * .3 / v)
     k.must("Nail in the joist", "EC5 8.3.1.2, 6d", 33, 24).must("Nail to plate edge", "EC5 table 8.2, 5d is 20 mm for loads across", c.c / 2 - 18, 14)
-    k.need(.02, ("Ring nail 4×100", 3.4, .04), ("Second joist below the wall, m", 1, c.s["joist"][0] * c.s["joist"][1] / 1e6 * 385 * .5))
+    k.need(.02, ("Ring nail 4×100", 3.4, .04), ("Second joist {}×{}, m".format(*c.s["joist"]), 1, c.s["joist"][0] * c.s["joist"][1] / 1e6 * 385 * .5))
     return k.say("4×100 ring nails every 300 mm, alternating left and right.", "Across the joists: two nails into every joist, and blocking where the wall ends between two.", *c.note)
 
 
@@ -508,7 +508,7 @@ def floor_pins(j, c):
         k.put("bolt", (0, y, 70), (0, y, 2), 4)
     k.row("Each shot pin 3.7×62, typical value", "maker's data", c.each * .3, .35, c.each * .3 / .35)
     k.must("Pin in the concrete", "maker's data", 20, 18)
-    k.need(.03, ("Shot pin 3.7×62 and cartridge", 3.4, .3), ("Damp-proof strip, m", 1, .3))
+    k.need(.03, ("Shot pin 3.7×62 and cartridge", 3.4, .3), ("Damp-proof strip, m", 1, .4))
     return k.say("A pin every 300 mm over a damp-proof strip. Not closer than 60 mm to the edge of the concrete.", "Try one first: in hard gravel concrete some pins bend.", *c.note)
 
 

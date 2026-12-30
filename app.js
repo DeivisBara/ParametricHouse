@@ -184,7 +184,10 @@ function show() {
   draw();
 }
 
-D.now = () => R; D.settings = () => [st, choice]; let due = 0;
+D.now = () => R; D.settings = () => [st, choice]; D.fields = () => schema; D.say = say; let due = 0;
+const known = o => { const out = base(); for (const f of schema) { const v = o?.[f.key]; if (v != null && (f.type === 'range' ? Number.isFinite(v) && v >= f.min && v <= f.max : f.options.some(q => q.value === v))) out[f.key] = v } return out };      // only settings that exist, within their limits
+D.load = (o, plan) => { ref = R; refKey = ''; st = known(o); choice = Number.isInteger(plan) && plan >= 0 ? plan : 0; run() };
+D.sheet = v => { const [inside, box] = VIEWS[v](R); return { inside, box, note: v === 'Walls' ? D.braceNote(R) : v === 'Rooms' ? '' : NOTES[v] } };
 function run() { save(); sync(); if (!call || due) return; due = requestAnimationFrame(() => { due = 0; try { R = call('compute', [st, choice]); choice = R.plan.choice; show() } catch (e) { $('status').textContent = 'Calculation failed: ' + e.message; $('status').hidden = false } }) }
 function set(key, value) {
   const now = Date.now(); if (key !== refKey || now - refTime > 4000) ref = R; refKey = key; refTime = now;   // figures show the change since this control was picked up
@@ -212,8 +215,7 @@ for (const n of ['pointerover', 'focusin', 'click']) document.addEventListener(n
 const script = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = () => ok(u.replace(/pyodide\.js$/, '')); s.onerror = () => no(Error('could not load ' + u)); document.head.append(s) });
 async function boot(kept) {
   let old = kept; if (!old?.st) try { old = JSON.parse(localStorage.getItem(KEY)) } catch { }
-  const start = await (await fetch('start.json')).json(); schema = start.schema; st = base();
-  for (const f of schema) { const v = old?.st?.[f.key]; if (v != null && (f.type === 'range' ? v >= f.min && v <= f.max : f.options.some(o => o.value === v))) st[f.key] = v }
+  const start = await (await fetch('start.json')).json(); schema = start.schema; st = known(old?.st);
   if (TABS.includes(old?.view)) view = old.view; choice = old?.choice | 0;
   form(); sync(); R = start.result; show(); $('fields').disabled = true;
   try {

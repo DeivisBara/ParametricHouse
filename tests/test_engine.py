@@ -319,6 +319,21 @@ class Variants(unittest.TestCase):
                     self.assertGreaterEqual(len(kinds), 2, (at, f))
         self.assertEqual(seen, {(i, w[0]) for i, ws in variants.WAYS.items() for w in ws})          # nothing in the list that no house can use
 
+    def test_the_same_part_costs_the_same_everywhere(self):
+        price = {}
+        for h in HOUSES:
+            for j in every_way(h):
+                for name, _, p in j["kit"]:
+                    if name.startswith(("Backing stud", "Second stud", "Nogging")):
+                        continue                                            # timber, as long as the wall is high
+                    self.assertAlmostEqual(price.setdefault(name, p), p, 4, (h, j["id"], j["way"], name))
+
+    def test_parts_add_up_to_the_cost_rows(self):
+        r = compute({})
+        for j in r["joints"]:
+            row = next(i for i in r["items"] if i["name"].startswith("Joints, " + variants.JOINTS[j["id"]][0]))
+            self.assertAlmostEqual(sum(q * p for _, q, p in j["kit"]) * j["amount"], row["cost"], delta=.01 * row["cost"] + .5)
+
     def test_a_way_that_does_not_fit_is_not_used(self):
         for d, id in ((dict(j_joist_beam="ledger"), "joist_beam"), (dict(j_wall_floor="resin"), "wall_floor"), (dict(j_beam_pile="flat", foundation="pads"), "beam_pile"), (dict(j_roof_brace="screws"), "roof_brace"), (dict(j_truss_wall="screws", roof="mono", pitch=8, rafter_type="ijoist"), "truss_wall")):
             self.assertEqual(next(j for j in compute(d)["joints"] if j["id"] == id)["way"], "std", d)

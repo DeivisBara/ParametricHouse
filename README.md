@@ -17,6 +17,10 @@ a double click in a current browser (tested in Chrome). Python, the 3D library a
     npm start          # opens the window
     npm run dist       # makes a program file for this computer: Windows .exe, macOS .dmg or Linux AppImage, in desktop/dist
 
+The File menu opens and saves projects, and makes a PDF report, a materials list and a fixings list (CSV for Excel). Without Node.js, start
+"Desktop program" by hand under Actions on GitHub: it builds the program for Windows, macOS and Linux. The programs are not signed, so the
+system warns at the first start. The browser version has the same choices under File.
+
 **From the source files:** `python -m http.server 8000`, then open http://localhost:8000. This works offline too.
 
 After a change: `python build_start.py && python build_standalone.py`.
@@ -30,6 +34,7 @@ After a change: `python build_start.py && python build_standalone.py`.
 | `engine/layout.py` | Room planner: tries plans in three families against room targets and priorities |
 | `engine/structure.py` | Loads, trusses or rafters, studs, bracing, joists, ground beams, supports |
 | `engine/truss.py`, `engine/checks.py`, `engine/joints.py` | Truss forces, worked checks, load paths, joint types with fixings |
+| `engine/variants.py`, `engine/alternatives.py` | Every way to make each joint, when it fits, and its geometry, checks, parts and hours |
 | `engine/fasteners.py`, `engine/soil.py`, `engine/fire.py` | Nail, screw and bolt strength; screw piles and pads in five soils; fire resistance |
 | `engine/fem.py`, `fem.js` | The whole house as 3D bars and boards with ten load cases (Python writes it), and the solver: statics, hinges, every board as a plane stress membrane on nail springs, linear buckling |
 | `engine/schedule.py`, `engine/sequence.py` | Building programme for a chosen crew, and its small steps. Every row of the materials list is shared out over the steps |
@@ -44,12 +49,14 @@ After a change: `python build_start.py && python build_standalone.py`.
 | `fe.js`, `sketch.js` | 3D calculation views (model, diagrams, stresses, support forces, buckling) and the drawings of the hand calculations |
 | `model3d.js`, `build4d.js` | 3D views and joints; the building sequence with every part |
 | `build_standalone.py`, `standalone/` | Packs everything into one HTML file |
-| `desktop/` | Small Electron window around that file. The page has no access to files or the internet |
+| `project.js` | Project files, CSV lists and the report, for the browser and the desktop program |
+| `desktop/` | Electron window with a File menu around that file. The page itself has no access to files or the internet |
 | `start.json` | Default house shown while Python loads. Rebuild with `python build_start.py` after engine changes |
 
 Third-party parts: `lib/three.min.js` three.js 0.149 (MIT), `lib/barlow/` Barlow typeface (SIL OFL 1.1), `pyodide/` Pyodide 314.0.8 (MPL 2.0) with Python (PSF licence).
 
-Tests: `python -m unittest discover -s tests` and `node tests/fem.test.js`
+Tests: `python -m unittest discover -s tests` and `node tests/fem.test.js`. `tests/geometry.py` looks for parts that overlap, fixings that end in air
+and fixings too close to an edge, in every way of every joint. `tests/desktop.test.js` drives the packed desktop program.
 
 ## Dependency order
 
@@ -60,12 +67,12 @@ Site and settings → room plan → openings and wall weights → roof → studs
 ## Known simplifications
 
 - First-generation Eurocodes with recommended values, not checked against every Latvian national annex. No seismic design.
-- Wind: EN 1991-1-4 zones for walls and roof. Wall sheets to EN 1995-1-1 method A. On a slab interior walls take at most a third, with assumed strengths; on beams and piles they are not counted, and the wall sheets also carry the wall between the beams. The ceiling is assumed to be stiff.
+- Wind: EN 1991-1-4 zones for walls and roof. Wall sheets to EN 1995-1-1 method A. On a slab interior walls relieve the outside ones by at most a third, with assumed strengths; on beams and piles they are not counted as help, and the wall sheets also carry the wall between the beams. Interior walls are checked for the share that their stiffness attracts. The ceiling is assumed to be stiff.
 - 3D model: linear. Boards are orthotropic plane stress membranes that touch the frame only through nails with linear slip; boards do not press on each other. Studs, joists and webs are hinged. Bracket slip, cracking and building stages are not modelled. Interior walls move to the 600 mm grid. Monopitch wind coefficients are approximate. Floor vibration is not checked.
 - Fire: reduced cross-section method of EN 1995-1-2 with typical protection times.
 - Programme: hours from the materials list; no rain, delivery or inspection delays.
 - Ceiling sheet strength (1.2 kN/m gypsum, 4 kN/m OSB) and interior wall strengths are assumptions.
-- Joints: Johansen formulas with typical nail, screw and bolt steel. Use ETA values of the chosen products in the final design.
+- Joints: Johansen formulas with typical nail, screw and bolt steel. Steel angles, hangers and brackets use typical values, not those of one product. Part prices are estimates. Use ETA values of the chosen products in the final design.
 - Ground: EN 1997-1 design approach 2 with five typical soil profiles. They do not replace a soil survey or a pile load test. Settlement is a rough elastic value.
 - Heat: ISO 13790 monthly idea, 41 K design temperature difference. An air-to-air unit is assumed to reach half of the closed rooms' need.
 - Dew point: steady state. Air leaks are only marked, not calculated. Daylight: average daylight factor, no trees or neighbours. Cooling uses one time constant. Air movement is a sketch, not a simulation.

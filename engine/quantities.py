@@ -120,6 +120,7 @@ def items(p, s, a, part_len, n_doors, sv, net, footprint, layers, conn):
     for j in conn:
         short, _, group = variants.JOINTS[j["id"]]
         qty, unit = (sheet, "m²") if j["id"] == "sheet_edge" else (ra, "m²") if j["id"] == "roof_brace" else (j["count"], j["unit"])
+        j["amount"], j["amount_unit"] = round(qty, 2), unit                    # how much of it the house has, in the unit its parts are listed for
         add(group, "Joints, {}: {}".format(short, j["way_name"][0].lower() + j["way_name"][1:]), qty, unit, j["each"], j["hours"], j["kg"] if unit == "pcs" else .3, "; ".join("{:g} × {}".format(q, n) for n, q, _ in j["kit"]), prefab=.9 if j["id"] in ("stud_plate", "lintel_stud", "sheet_edge", "strap") else 0)
 
     # services

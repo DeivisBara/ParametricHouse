@@ -237,7 +237,7 @@ def build(p, s, segs, openings, t, picks=None):
         if flush:
             j.need(.16, ("Joist hanger {}×{:.0f}".format(jb, hh), 1, 2.84), ("Anchor nail 4×40", 12, .03))
         else:
-            j.need(.2, ("Angle 90×90×65×2.5", 2, .92), ("Anchor nail 4×40", 16, .03), ("Blocking 45×{}, its share".format(jh), 1, 2.5))
+            j.need(.2, ("Angle 90×90×65×2.5", 2, .95), ("Anchor nail 4×40", 16, .03), ("Blocking 45×{}".format(jh), 1, 2.5))
         close(j, jb=jb, jh=jh, bw=bw, bh=bh, R=R, h1=h1)
 
     edge = 0 if p["bracing"] == "strap" else max(b["flow"] * b["height"] for b in br.values()) / (4.6 if p["bracing"] == "corner" else 3)          # at the corner boards the hold-downs take most of it
@@ -322,7 +322,7 @@ def build(p, s, segs, openings, t, picks=None):
         j.act("lift", (sg * 60, D / 2, 0), (0, 0, -1), U / 2, "nails hold", hold=True)
     j.say("Two angles 90×90×65×2.5 at each stud end, one on each side, four 4×40 anchor nails in each leg.", "Both sides matter in a storm: with one angle the pull is off-centre, the free edge of the stud opens like a hinge and pries the angle up. The two angles share the lift evenly and the stud stays square.",
           "Nails into the end grain of the stud do not count (EC5 8.3.1.2), so they are only for assembly.")
-    j.need(.12, ("Angle 90×90×65×2.5", 2, .66), ("Anchor nail 4×40", 16, .03))
+    j.need(.12, ("Angle 90×90×65×2.5", 2, .95), ("Anchor nail 4×40", 16, .03))
     close(j, ax=ax, lim=lim, pull=pull, U=U)
 
     # sheathing edge or strap
@@ -389,7 +389,7 @@ def build(p, s, segs, openings, t, picks=None):
         j.must("Fixing to board edge", "EC5 table 8.2, 3d", at_ - e_ - 1.5, 3 * f_["d"]).must("Fixing to stud edge", "EC5 table 8.2, 5d, with a drill tip 3d" if kind == "screw" else "EC5 table 8.2, 5d", (45 if two else 22.5) - at_ - e_, (3 if kind == "screw" else 5) * f_["d"])
         per = 2.9 / nail * 1000                                              # fixings on one square metre: board edges, and the studs between at twice the spacing
         j.d["unit_cost"] = "m² of board"
-        j.need(per * f_["hours"], (f_["name"][0].upper() + f_["name"][1:], per, f_["price"]), *([("Second stud at board joints, m", .83, .045 * D / 1000 * 385)] if two else []))
+        j.need(per * f_["hours"], (f_["name"][0].upper() + f_["name"][1:], per, f_["price"]), *([("Second stud 45×{}, m".format(D), .83, .045 * D / 1000 * 385)] if two else []))
         face = yi[1] + 4 if yi[0] > 0 else -16
         for c_, sg in (("wind", 1), ("back", -1)):
             j.act(c_, (-sg * 420, face, 600), (sg, 0, 0), q * .84, "shear along the top of this piece").act(c_, (sg * 420, face, 0), (-sg, 0, 0), q * .84, "nails below hold", hold=True).act(c_, (-420, face, 300), (0, 0, -sg), q * .6, "nails on this edge hold", hold=True).act(c_, (420, face, 300), (0, 0, sg), q * .6, "nails on this edge hold", hold=True)
@@ -505,7 +505,7 @@ def build(p, s, segs, openings, t, picks=None):
         j.act(c_, (0, (0 if sg > 0 else D), -60), (0, sg, 0), ws, "wind on the wall top").act(c_, (0, (700 if sg < 0 else 420), hc / 2), (0, -sg, 0), ws, "ceiling holds back")
     j.act("lift", (0, D / 2, zt_), (0, 0, 1), up, "storm on the roof").act("lift", (120, D / 2, -90), (0, 0, -1), up, "straps pull down" if s["light"] else "angles pull down")
     j.say("Two angles 90×90×65×2.5, one on each side, four 4×40 anchor nails in every leg." if not s["light"] else "Straps 40×2 on both sides, four nails through the web filler and three into a blocking piece that is screwed to the plate with two 6×120. Never notch the bottom flange.", "At the gables the uplift is {:.1f} kN; elsewhere {:.1f} kN.".format(s["end_lift"], s["mid_lift"]), *(["The rafter never needs a deep notch: keep at least three quarters of its depth."] if s["mono"] and not s["light"] else []))
-    j.need(.2, *((("Steel strap 40×2, 250 mm", 2, 1.1), ("Anchor nail 4×40", 14, .03), ("Blocking 45×70, screwed", 2, .5), ("Screw 6×120", 4, .16)) if s["light"] else (("Angle 90×90×65×2.5", 2, 1.36), ("Anchor nail 4×40", 16, .03))))
+    j.need(.2, *((("Steel strap 40×2, 250 mm", 2, 1.1), ("Anchor nail 4×40", 14, .03), ("Blocking 45×70, screwed", 2, .5), ("Screw 6×120", 4, .15)) if s["light"] else (("Angle 90×90×65×2.5", 2, .95), ("Anchor nail 4×40", 16, .03))))
     close(j, up=up, ws=ws, react=react, bc=bc, hc=hc, tn=tn)
 
     # roof plane, drawn flat
@@ -585,7 +585,7 @@ def build(p, s, segs, openings, t, picks=None):
     j.act("lift", (22, D / 2, 600), (0, 0, 1), max(.1, worst["lift"]), "bracing tips the wall").rest("lift", (22, D / 2, 0), "hold-down holds")
     j.say("6×120 screws every 300 mm in two rows.", "The upper top plate of one wall runs over the lower plate of the other and is nailed with six 3.1×90.", "The backing stud also gives the inside boards an edge.")
     n_c = math.ceil(H / .3) * 2
-    j.need(.012 * n_c + .1, ("Screw 6×120", n_c, .14), ("Nail 3.1×90 in the top plates", 6, .013))
+    j.need(.012 * n_c + .1, ("Screw 6×120", n_c, .15), ("Nail 3.1×90 in the top plates", 6, .013))
     close(j, cap6=cap6, vert=vert, out_=out_, ax=ax)
 
     # interior walls
@@ -632,8 +632,8 @@ def build(p, s, segs, openings, t, picks=None):
     j.act("weight", (-300, D / 2, 605), (0, 0, -1), ax, "roof goes past, into the outside studs").rest("weight", (-300, D / 2, 0), "floor carries").act("lift", (-300, D / 2, 605), (0, 0, 1), s["uplift_tie"], "roof, outside wall only").rest("lift", (-300, D / 2, 0), "stud fixings hold")
     j.say("6×{} screws every 300 mm in two rows through the end stud into the backing stud.".format(ln), "Stand the interior wall before the service cavity is built. Lay a strip of vapour barrier behind its end stud and tape the room side to it later.", *note)
     n_c = math.ceil(p["height"] / .3) * 2
-    back = lambda b: ("Backing stud 45×{}, its cost".format(b), 1, .045 * b / 1000 * p["height"] * 385)
-    j.need(.012 * n_c + .12, back(145), ("Screw 6×{}".format(ln), n_c, .12), ("Tie plate 60×240×2", 1, 1.1), ("Anchor nail 4×40", 12, .03))
+    back = lambda b: ("Backing stud 45×{}".format(b), 1, .045 * b / 1000 * p["height"] * 385)
+    j.need(.012 * n_c + .12, back(145), ("Screw 6×{}".format(ln), n_c, .12 if ln == 100 else .11), ("Tie plate 60×240×2", 1, 1.1), ("Anchor nail 4×40", 12, .03))
     close(j, yi=yi, osb=osb, c=c, share=share, ln=ln, ap=ap, note=note)
 
     c9, m9 = fx.wood_screw(45, 90)
@@ -687,7 +687,7 @@ def build(p, s, segs, openings, t, picks=None):
             j.act(c_, (0, -sg * 420, 45), (0, sg, 0), each, "wall pushes along itself, each metre").act(c_, (45, sg * 420, -60), (0, -sg, 0), each, "floor holds")
         j.act("weight", (0, 0, 420), (0, 0, -1), q["kg"] / 100 * p["height"], "weight of the wall, each metre").rest("weight", (0, 0, -100 if slab else -hj), "slab carries" if slab else "joists carry")
         j.d["unit_cost"] = "metre of wall"
-        j.need(*((.12, ("Concrete screw 8×100", 2, .5), ("Damp-proof strip, m", 1, .3)) if slab else (.05, ("Screw 6×140", 2.5, .18), ("Second joist below the wall, m", 1, s["joist"][0] * s["joist"][1] / 1e6 * 385 * .5))))
+        j.need(*((.12, ("Concrete screw 8×100", 2, .5), ("Damp-proof strip, m", 1, .4)) if slab else (.05, ("Screw 6×140", 2.5, .18), ("Second joist {}×{}, m".format(*s["joist"]), 1, s["joist"][0] * s["joist"][1] / 1e6 * 385 * .5))))
         close(j, each=each, c=c, note=note, q=q)
 
     hd = [((x, 0 if k == "S" else W) if k in "SN" else (0 if k == "W" else L, x)) + (zf,) for k, b in br.items() if b["holddowns"] for q_ in b["parts"] for x in q_]

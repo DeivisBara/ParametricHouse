@@ -19,6 +19,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var
 <style>
 header{background:var(--pine);color:#1b1d1f}header .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding-block:16px}
 header button{background:none;border-color:#1b1d1f}
+#file{position:relative;border:0}#file summary{border:1px solid #1b1d1f;border-radius:6px;min-height:44px;padding:0 14px;font-weight:400}#file summary::before{display:none}#file summary::after{content:"";border:5px solid transparent;border-top-color:currentColor;margin-top:5px}#file>div{position:absolute;right:0;top:50px;z-index:8;width:min(290px,88vw);background:#fff;border:1px solid #1b1d1f;border-radius:6px;padding:6px;display:grid}#file>div button{border:0;text-align:left}#file>div button:hover{background:#f5efe2}#filenote{width:100%;font-size:15px}
 main.wrap{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:28px;padding-block:20px 36px}
 #draw{position:sticky;top:12px;align-self:start}
 #svg{width:100%;height:auto;display:block;max-height:62vh}
@@ -30,7 +31,7 @@ main.wrap{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:28px;paddin
 [data-how]{cursor:help}dt[data-how],td[data-how],.bar span[data-how],#sum3 span[data-how],#figs span[data-how],label[data-how] u,.lay [data-how]{text-decoration:underline dotted var(--dim) 1px;text-underline-offset:4px}label u{text-decoration:none}#tip{position:fixed;z-index:9;max-width:min(340px,92vw);background:var(--ink);color:var(--bg);padding:9px 12px;border-radius:6px;font-size:14px;line-height:1.4;pointer-events:none}
 @media(max-width:860px){main.wrap{grid-template-columns:minmax(0,1fr)}#draw{position:static}#svgbox{position:sticky;top:0;background:var(--bg);z-index:2}#svg{max-height:44vh}}
 </style>
-<header><div class="wrap"><h1>Parametric house</h1><div class="row"><button id="p60">Two bedrooms under 60 m²</button><button id="p3">Three bedrooms</button><button id="copy">Copy settings</button><button id="reset">Reset</button></div></div></header>
+<header><div class="wrap"><h1>Parametric house</h1><div class="row"><button id="p60">Two bedrooms under 60 m²</button><button id="p3">Three bedrooms</button><button id="reset">Reset</button><details id="file"><summary>File</summary><div><button type="button" data-file="open">Open a project…</button><button type="button" data-file="save">Save the project</button><button type="button" data-file="materials">Materials list (CSV)</button><button type="button" data-file="fixings">Fixings list (CSV)</button><button type="button" data-file="report">Report to print or save as PDF</button><button type="button" id="copy">Copy settings</button></div></details><input type="file" id="pickfile" accept=".json,application/json" hidden></div><p id="filenote" role="status" hidden></p></div></header>
 <main class="wrap">
 <section id="draw" aria-label="Drawing">
 <div class="row" id="tabs" role="group" aria-label="View"></div>
@@ -68,4 +69,4 @@ dl{display:grid;grid-template-columns:1fr auto;gap:7px 14px;margin:0;font-size:1
 <p class="dim" style="margin:12px 0 28px">Timber, screw pile and window prices come from Latvian suppliers in December 2026. All others, and all working hours, are estimates. Not included: design and permits, energy certificate, plot, road, terrace, fence and loan costs.</p>
 <h2>Materials and work</h2><div class="scroll"><table><thead><tr><th>Item</th><th>Quantity</th><th>Hours</th><th>Materials</th></tr></thead><tbody id="items"></tbody></table></div></section>
 <div id="tip" role="tooltip" hidden></div>
-<script src="draw.js"></script><script src="lib/three.min.js"></script><script src="fem.js"></script><script src="model3d.js"></script><script src="views.js"></script><script src="views2.js"></script><script src="sketch.js"></script><script src="fe.js"></script><script src="build4d.js"></script><script src="app.js"></script></body></html>
+<script src="draw.js"></script><script src="lib/three.min.js"></script><script src="fem.js"></script><script src="model3d.js"></script><script src="views.js"></script><script src="views2.js"></script><script src="sketch.js"></script><script src="fe.js"></script><script src="build4d.js"></script><script src="app.js"></script><script src="project.js"></script></body></html>
