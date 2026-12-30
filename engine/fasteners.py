@@ -48,6 +48,34 @@ def steel_wood_steel(t2, f, My, d):
     return min(a, b) / 1000, "wood crushes" if a < b else "bolt bends"
 
 
+def wood_steel_wood(t1, f, My, d, rope=0.0, share=0.25):
+    """Bolt through wood, a steel plate in a slot and wood again, per shear plane, 8.11."""
+    out = {"wood crushes": f * t1 * d, "bolt bends once": f * t1 * d * (math.sqrt(2 + 4 * My / (f * d * t1 * t1)) - 1), "bolt bends twice": 2.3 * math.sqrt(My * f * d)}
+    out = {k: v + (0 if k == "wood crushes" else min(rope / 4, share * v)) for k, v in out.items()}
+    m = min(out, key=out.get)
+    return out[m] / 1000, m
+
+
+def smooth_nail(t1, length, d, kmod=0.9, t_gap=0.0):
+    """Round smooth nail, wood to wood: (shear, pull, mode). fax,k = 20e-6 rho^2, 8.25."""
+    t2 = length - t1 - t_gap
+    v, m = wood_wood(t1, t2, bearing(350, d), bearing(350, d), yielding(d), d, 20e-6 * 350 ** 2 * d * t2)
+    return design(v, kmod), design(20e-6 * 350 ** 2 * d * t2 / 1000, kmod), m
+
+
+def ring_nail(t1, length, d, kmod=0.9, t_gap=0.0, bored=False):
+    """Ring nail, wood to wood: (shear, pull, mode)."""
+    t2 = length - t1 - t_gap
+    pull = anchor_nail_pull(d, t2 - d)
+    v, m = wood_wood(t1, t2, bearing(350, d, bored), bearing(350, d, bored), yielding(d), d, pull, .5)
+    return design(v, kmod), design(pull / 1000, kmod), m
+
+
+def head_pull(dh, rho=350, kmod=0.9):
+    """Screw head pulled through the wood, 8.40b with 10 N/mm2 for a washer head."""
+    return design(10 * dh * dh * (rho / 350) ** .8 / 1000, kmod)
+
+
 def anchor_nail_pull(d, lef, rho=350):
     return 50e-6 * rho * rho * d * lef                                                        # profiled nail, fax from tests or product class
 
@@ -62,10 +90,19 @@ def design(rk, kmod=0.9):
     return rk * kmod / GAMMA
 
 
-def sheathing_nail(t=12, d=2.5, length=60, kmod=0.9):
-    """Design shear of one nail through OSB into a stud, with the 1.2 of 9.2.4.2(5)."""
-    v, m = wood_wood(t, length - t, bearing_osb(d, t), bearing(350, d), yielding(d), d)
-    return design(v, kmod) * 1.2, m
+SHEET = {  # fixings of the boards: name, diameter, length, slip N/mm, price, hours for one, legs
+    "std": dict(name="ring nail 2.5×60", d=2.5, length=60, k=300, price=.012, hours=.0021, legs=1),
+    "nail28": dict(name="ring nail 2.8×65", d=2.8, length=65, k=328, price=.015, hours=.0021, legs=1),
+    "screw": dict(name="screw 3.5×50", d=3.5, length=50, k=393, price=.022, hours=.0045, legs=1),
+    "staple": dict(name="staple 1.53×50", d=1.53, length=50, k=76, price=.004, hours=.0009, legs=2)}
+
+
+def sheathing_nail(t=12, kind="std", kmod=0.9):
+    """Design shear of one fixing through OSB into a stud, with the 1.2 of 9.2.4.2(5). A staple set across the grain counts as two nails, 8.4(5)."""
+    q = SHEET[kind]
+    d = 1.1 * 2.4 if kind == "screw" else q["d"]                             # a screw bends at its thread, 8.7.1(3)
+    v, m = wood_wood(t, q["length"] - t, bearing_osb(q["d"], t), bearing(350, d), yielding(d, 800 if kind in ("screw", "staple") else 600), d if kind == "screw" else q["d"])
+    return design(v, kmod) * 1.2 * q["legs"], m
 
 
 def angle_nail(kmod=0.9, d=4.0, length=40, ts=2.5):

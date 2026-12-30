@@ -1,13 +1,13 @@
 """Materials, hours and weights. One row per item, so cost, transport and labour all come from the same list."""
 import math
-from . import soil
+from . import soil, variants
 from .structure import CAT
 
 
 HANDLING = 1.35  # setting out, moving material, weather and tidying, on top of the bare task time
 
 
-def items(p, s, a, part_len, n_doors, sv, net, footprint, layers):
+def items(p, s, a, part_len, n_doors, sv, net, footprint, layers, conn):
     c, out = CAT["price"], []
 
     def add(group, name, qty, unit, price, hours, kg, how, stage="now", prefab=0.0, pieces=0, source=None):
@@ -31,15 +31,11 @@ def items(p, s, a, part_len, n_doors, sv, net, footprint, layers):
     add("Outside wall frame", "Lintels {}×{}".format(*s["lintel"]), sum(lint) * s["lintel"][0] * s["lintel"][1] / 1e6 * 1.1, "m³", c["c24"], 20, 460, "{} lintels, {:.1f} m".format(len(lint), sum(lint)), prefab=.9, pieces=len(lint), source="c24")
     if p["bracing"] == "strap":
         n = sum(len(w["parts"]) * w["straps"] for w in s["brace"].values()) * 2
-        add("Outside wall frame", "Bracing straps", n, "pcs", c["strap"], 0.4, 3, "Two crossing straps for each braced wall piece, on both faces where one is too weak", prefab=.8, pieces=n)
+        add("Outside wall frame", "Bracing straps", n, "pcs", c["strap"] * (1.35 if s["brace"]["S"]["size"][0] == 60 else 1), 0.3, 3, "Two crossing straps for each braced wall piece, on both faces where one is too weak", prefab=.8, pieces=n)
     else:
         nail = min(w["nail"] for w in s["brace"].values())
         sheet = a["wall"] if p["bracing"] != "corner" else sum((b - x) * w["height"] for w in s["brace"].values() for x, b in w["parts"])
-        add("Outside wall frame", "OSB sheathing 12 mm", sheet * 1.12, "m²", c["osb"], 0.12 + 6 / nail, 7.5, "Sheeted area + 12 % offcuts, nailed every {} mm".format(nail), prefab=.95, pieces=math.ceil(sheet / 2.6))
-    add("Outside wall frame", "Angle brackets with nails, stud to plate", 4 * sum(m[0] == "stud" for m in allm), "pcs", 0.9, 0.06, 0.12, "One on each side of the stud, at both ends of every full stud", prefab=.9)
-    add("Outside wall frame", "Lintel ties with nails", 4 * len(lint), "pcs", 1.2, 0.07, 0.15, "A flat plate outside and an angle inside, at both ends of every lintel", prefab=.9)
-    hold = sum(w["holddowns"] for w in s["brace"].values())
-    add("Outside wall frame", "Hold-down brackets", hold, "pcs", c["holddown"], 0.3, 0.8, "Both ends of each braced piece that tries to lift")
+        add("Outside wall frame", "OSB sheathing 12 mm", sheet * 1.12, "m²", c["osb"], 0.12, 7.5, "Sheeted area + 12 % offcuts, fixed every {} mm".format(nail), prefab=.95, pieces=math.ceil(sheet / 2.6))
 
     # wall layers
     clad, bar, inn, vap, outer = C["cladding"][p["cladding"]], C["windbarrier"][p["barrier"]], C["inner"][p["inner"]], C["vapour"][p["vapour"]], C["outer"][p["outer"]]
@@ -72,13 +68,12 @@ def items(p, s, a, part_len, n_doors, sv, net, footprint, layers):
     rf = C["roofing"][p["roofing"]]
     ra = s["roof_area"]
     add("Roof", "Covering: " + rf["label"].lower(), ra * 1.06, "m²", rf["price"], rf["h"], rf["kg"], "Sloping area including the overhang + 6 %", prefab=.3, pieces=math.ceil(ra / (6 if p["roofing"] == "metal" else 1.2)))
-    add("Roof", "Underlay and battens", ra * 1.1, "m²", c["membrane"] + 2 * c["batten"], 0.22, 3, "Sloping area + 10 %", prefab=.4)
-    add("Roof", "Angle brackets, truss to wall", 4 * s["roof_count"], "pcs", 1.6, 0.1, 0.3, "Two at each end of every truss or rafter; wind uplift {:.1f} kN an end".format(s["uplift_tie"]))
+    add("Roof", "Underlay and battens", ra * 1.1, "m²", c["membrane"] + 2 * c["batten"], 0.19, 3, "Sloping area + 10 %", prefab=.4)
     lines = 1 if s["mono"] else 3
     add("Roof", "Boards joining the {}, 22×100".format("rafters" if s["mono"] else "trusses"), lines * L * 1.1, "m", 1.2, 0.06, 1.0, "{} line{} along the house + 10 % laps; the roof battens join the top chords".format(lines, "s" if lines > 1 else ""))
-    add("Roof", "Crossed steel straps on the rafters", s["diagonals"] * s["diag_len"] * 1.05, "m", 2.6, 0.1, 0.65, "{} straps 40×2, crossing on each slope at each end".format(s["diagonals"]))
+    add("Roof", "Crossed steel straps on the rafters", s["diagonals"] * s["diag_len"] * 1.05, "m", 2.6 * (1.35 if s["stay"]["size"][0] == 60 else 1), 0.1, 0.65, "{} straps {}×2, crossing on each slope at each end".format(s["diagonals"], s["stay"]["size"][0]))
     if s["deck"]:
-        add("Roof", "OSB 12 mm on the rafters", ra * 1.08, "m²", c["osb"], 0.16, 7.5, "Sloping area + 8 %", prefab=.3, pieces=math.ceil(ra / 2.6))
+        add("Roof", "OSB 12 mm on the rafters", ra * 1.08, "m²", c["osb"], 0.12, 7.5, "Sloping area + 8 %", prefab=.3, pieces=math.ceil(ra / 2.6))
     eaves = 2 * (L + 0.6)
     add("Roof", "Gutters and downpipes", eaves + 4 * p["height"], "m", c["gutter"], 0.35, 1.5, "Both eaves + four downpipes")
     if p["overhang"] > 0:
@@ -111,11 +106,6 @@ def items(p, s, a, part_len, n_doors, sv, net, footprint, layers):
             add("Foundation and floor", "Concrete pads", n, "pcs", c["pad"] * p["pad_size"] ** 2 / 0.25, 3, 0, "As drawn, digging included in the hours")
         add("Foundation and floor", "Ground beams {}×{} glulam".format(*s["beam"]), len(s["lines"]) * L * s["beam"][0] * s["beam"][1] / 1e6 * 1.03, "m³", c["gl"], 12, 450, "{} lines × {:.1f} m".format(len(s["lines"]), L), prefab=0, pieces=len(s["lines"]) * math.ceil(L / 9))
         add("Foundation and floor", "Floor joists {}×{}, {} pcs".format(*s["joist"], s["joists"]), ((s["joists"] + 2) * W + 2 * L) * s["joist"][0] * s["joist"][1] / 1e6 * 1.05, "m³", c["c24"], 11, 460, "Joists every 600 mm, doubled under the end walls, + rim joists + 5 %", prefab=.8, pieces=s["joists"], source="c24")
-        n_ends = s["joists"] * 2 * (len(s["lines"]) - 1)
-        if s["flush"]:
-            add("Foundation and floor", "Joist hangers with nails", n_ends, "pcs", c["hanger"], 0.16, 0.4, "One at every joist end; joists are cut between the beams")
-        else:
-            add("Foundation and floor", "Angles, joist to beam, and blocking", s["joists"] * len(s["lines"]), "pcs", 2 * c["floor_angle"] + 2.5, 0.2, 1.4, "Two angles at every crossing, and blocking between the joists")
         if p["floor_zone"] == "ready":
             add("Foundation and floor", "Dry zone: grooved wood-fibre boards 30 mm", net, "m²", 12, 0.12, 5, "Floor area, loose laid")
         add("Foundation and floor", "Floor board 22 mm", a["floor"] * 1.08, "m²", c["board"], 0.2, 15, "Floor area + 8 %", prefab=.8, pieces=math.ceil(a["floor"] / 1.5))
@@ -124,7 +114,13 @@ def items(p, s, a, part_len, n_doors, sv, net, footprint, layers):
             add("Foundation and floor", "Wool under the joists", a["floor"] * 1.05, "m²", 9 * p["under"] / 50, 0.15, 0.05 * p["under"], "Floor area + 5 %", prefab=.8)
         add("Foundation and floor", "Wind-barrier board under the floor", a["floor"] * 1.05, "m²", 5.5, 0.2, 7, "Floor area + 5 %", prefab=.8)
     timber = sum(i["qty"] for i in out if i["unit"] == "m³" and any(w in i["name"] for w in ("Studs", "Lintels", "Rafters", "Trusses", "beams", "joists")))
-    add("Outside wall frame", "Nails, screws, plates and tapes", timber, "m³", 45, 0, 8, "Allowance per m³ of structural timber")
+    add("Outside wall frame", "Nails, screws, glue and tapes for the frames", timber, "m³", 20, 0, 5, "Allowance per m³ of structural timber; the joints have their own rows")
+
+    # joints, each made in the chosen way
+    for j in conn:
+        short, _, group = variants.JOINTS[j["id"]]
+        qty, unit = (sheet, "m²") if j["id"] == "sheet_edge" else (ra, "m²") if j["id"] == "roof_brace" else (j["count"], j["unit"])
+        add(group, "Joints, {}: {}".format(short, j["way_name"][0].lower() + j["way_name"][1:]), qty, unit, j["each"], j["hours"], j["kg"] if unit == "pcs" else .3, "; ".join("{:g} × {}".format(q, n) for n, q, _ in j["kit"]), prefab=.9 if j["id"] in ("stud_plate", "lintel_stud", "sheet_edge", "strap") else 0)
 
     # services
     h = CAT["heating"][p["heating"]]

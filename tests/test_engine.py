@@ -4,8 +4,11 @@ import os
 import shutil
 import subprocess
 import tempfile
+import sys
 import unittest
-from engine import climate, envelope, fire, layout, moisture, structure, truss
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from geometry import faults
+from engine import climate, envelope, fasteners, fire, layout, moisture, structure, truss, variants
 from engine.model import more as _more, compute, influence, ranking, smallest
 from engine.params import SCHEMA, clean
 
@@ -267,6 +270,141 @@ class Balance(unittest.TestCase):
             j = next(j for j in compute(d)["joints"] if j["id"] == "stud_plate")
             x = [p["box"] for p in j["parts"] if p["name"].startswith("Angle")]
             self.assertAlmostEqual(sum(b[0] + b[3] for b in x), 0, 3)      # as much steel on one side as on the other
+
+
+HOUSES = [{}, dict(joist_level="flush"), dict(foundation="slab"), dict(foundation="pads"), dict(roof="mono", pitch=8), dict(bracing="corner"), dict(bracing="corner", foundation="slab"), dict(bracing="strap"), dict(roof_brace="deck"), dict(stud=145, bracing="corner"),
+          dict(stud=245, partition="t95"), dict(length=18, width=10.2, bedrooms=4, snow=2), dict(roof="mono", pitch=8, rafter_type="ijoist"), dict(wind=27, terrain="II", bracing="corner"), dict(joist_level="flush", foundation="pads", bracing="strap", max_joist=2.4), dict(pitch=40), dict(length=6.6, width=6, bedrooms=1)]
+
+
+def every_way(house):
+    """Every way of every joint that this house allows, each once."""
+    done = set()
+    for n in range(max(len(w) for w in variants.WAYS.values())):
+        pick = {variants.KEY[i]: ws[min(n, len(ws) - 1)][0] for i, ws in variants.WAYS.items()}
+        for j in compute({**house, **pick})["joints"]:
+            if (j["id"], j["way"]) not in done:
+                done.add((j["id"], j["way"]))
+                yield j
+
+
+class Variants(unittest.TestCase):
+    def test_every_way_can_be_built_and_is_in_balance(self):
+        seen = set()
+        for h in HOUSES:
+            for j in every_way(h):
+                at = (h, j["id"], j["way"])
+                seen.add(at[1:])
+                self.assertEqual(faults(j), [], at)
+                self.assertTrue(j["fix"] and j["rows"] and j["build"] and j["kit"] and j["hours"] > 0, at)
+                self.assertTrue(all(q > 0 and c > 0 for _, q, c in j["kit"]), at)
+                for r in j["rows"]:
+                    self.assertTrue(math.isfinite(r[4]) and r[4] >= 0, (at, r))
+                    if r[3].startswith("at least"):
+                        self.assertLessEqual(r[4], 1.001, (at, r))           # no nail closer to an edge than the code allows
+                for case in {a["case"] for a in j["acts"]}:
+                    a = [x for x in j["acts"] if x["case"] == case]
+                    for i in range(3):
+                        self.assertLess(abs(sum(x["n"] * x["way"][i] for x in a)), .03 * max(x["n"] for x in a) + .03, (at, case))
+                for f in j["fix"]:                                         # every nail, screw and bolt really joins two pieces
+                    n, hit = 200, {}
+                    for i in range(n):
+                        q = [a + (b - a) * (i + .5) / n for a, b in zip(f["a"], f["b"])]
+                        for k, p in enumerate(j["parts"]):
+                            if inside(p, q):
+                                hit[k] = hit.get(k, 0) + 1
+                    kinds = [j["parts"][k]["kind"] for k, v in hit.items() if v * math.dist(f["a"], f["b"]) / n >= 1]
+                    if f["kind"] == "bolt":                                 # its head and nut may stand in the wool
+                        kinds = [k for k in kinds if k != "ins"]
+                    self.assertFalse({"ins", "gypsum"} & set(kinds), (at, f))
+                    self.assertGreaterEqual(len(kinds), 2, (at, f))
+        self.assertEqual(seen, {(i, w[0]) for i, ws in variants.WAYS.items() for w in ws})          # nothing in the list that no house can use
+
+    def test_a_way_that_does_not_fit_is_not_used(self):
+        for d, id in ((dict(j_joist_beam="ledger"), "joist_beam"), (dict(j_wall_floor="resin"), "wall_floor"), (dict(j_beam_pile="flat", foundation="pads"), "beam_pile"), (dict(j_roof_brace="screws"), "roof_brace"), (dict(j_truss_wall="screws", roof="mono", pitch=8, rafter_type="ijoist"), "truss_wall")):
+            self.assertEqual(next(j for j in compute(d)["joints"] if j["id"] == id)["way"], "std", d)
+
+    def test_choice_reaches_cost_hours_and_programme(self):
+        for h in ({}, dict(foundation="slab", bracing="corner"), dict(joist_level="flush", bracing="strap")):
+            for id in variants.JOINTS:
+                for w in more(h, "joint:" + id, 0):
+                    if not w["fits"]:
+                        continue
+                    d = {**h, **w["set"]}
+                    r = compute(d)
+                    j, row = next(j for j in r["joints"] if j["id"] == id), next(i for i in r["items"] if i["name"].startswith("Joints, " + variants.JOINTS[id][0]))
+                    self.assertEqual(j["way"], w["key"])
+                    self.assertAlmostEqual(row["cost"], row["qty"] * j["each"], 6)
+                    self.assertAlmostEqual(w["diff"], r["costs"]["all"] - compute(h)["costs"]["all"], 6)
+                    got = sum(x[-1] for s in more(d, "schedule", 0)["steps"] for x in s["rows"] if x[0] == row["name"])
+                    self.assertAlmostEqual(got, 1, 2, (d, row["name"]))
+
+    def test_cheapest_set_still_holds_together(self):
+        """The page picks the best way joint by joint. All of them at once must hold too, by hand and in 3D."""
+        for h in ({}, dict(foundation="slab"), dict(bracing="corner"), dict(joist_level="flush", roof="mono", pitch=8), dict(bracing="strap")):
+            pick = {}
+            for j in compute(h)["joints"]:
+                ok = [w for w in more(h, "joint:" + j["id"], 0) if w.get("holds")]
+                self.assertTrue(ok, (h, j["id"]))
+                pick.update(min(ok, key=lambda w: w["diff"])["set"])
+            r = compute({**h, **pick})
+            self.assertLessEqual(max(j["use"] for j in r["joints"]), 1.004, (h, pick, [(j["id"], j["way"], j["use"]) for j in r["joints"] if j["use"] > 1]))
+            self.assertLess(r["costs"]["all"], compute(h)["costs"]["all"])
+            if shutil.which("node"):
+                with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+                    json.dump(more({**h, **pick}, "fem", 0), f); f.flush()
+                    self.assertEqual(subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "fem.house.js"), f.name]).returncode, 0, (h, pick))
+
+    def test_more_wind_never_helps(self):
+        for id, ws in variants.WAYS.items():
+            for w in ws:
+                use = []
+                for v in (21, 24, 27):
+                    j = next((j for j in compute({variants.KEY[id]: w[0], "wind": v, "bracing": "strap" if id == "strap" else "corner" if id == "holddown" else "osb_in"})["joints"] if j["id"] == id), None)
+                    use.append(max((r[4] for r in j["rows"] if r[5] == "lift" and not r[3].startswith("at least")), default=0) if j else 0)
+                if id not in ("sheet_edge", "wall_floor", "holddown", "strap"):       # these choose more fixings by themselves when the wind grows
+                    self.assertTrue(use[0] <= use[1] + .02 and use[1] <= use[2] + .02, (id, w[0], use))
+
+    def test_strengths_by_hand(self):
+        """Each value worked out here from the formulas of Eurocode 5 with the numbers put in, not through the functions of the engine."""
+        s = math.sqrt
+        # staple 1.53 through 12 mm OSB: fh1 = 65 d^-0.7 t^0.1, fh2 = 0.082 rho d^-0.3, My = 240 d^2.6; both parts yield, two legs, x 1.2
+        f1, f2, My = 65 * 1.53 ** -.7 * 12 ** .1, .082 * 350 * 1.53 ** -.3, 240 * 1.53 ** 2.6
+        b = f2 / f1
+        self.assertAlmostEqual(fasteners.sheathing_nail(kind="staple")[0], 1.15 * s(2 * b / (1 + b)) * s(2 * My * f1 * 1.53) / 1000 * 2 * 1.2 * .9 / 1.3, 3)
+        # M12 in a slotted plate, 40 mm of glulam each side: wood 0.082 x 0.88 x 385 / 1.53 = 18.16 N/mm2, My = 0.3 x 400 x 12^2.6 = 76745 Nmm
+        f, My = .082 * .88 * 385 / 1.53, .3 * 400 * 12 ** 2.6
+        want = min(f * 40 * 12, f * 40 * 12 * (s(2 + 4 * My / (f * 12 * 1600)) - 1), 2.3 * s(My * f * 12)) / 1000
+        self.assertAlmostEqual(fasteners.wood_steel_wood(40, f, fasteners.yielding(12, 400), 12)[0], want, 3)
+        # smooth nail 3.4 with 48 mm in the wood: 20e-6 x 350^2 x 3.4 x 48 = 400 N
+        self.assertAlmostEqual(fasteners.smooth_nail(52, 100, 3.4)[1], 20e-6 * 350 ** 2 * 3.4 * 48 / 1000 * .9 / 1.3, 4)
+        # ring nail 5x150: 50e-6 x 350^2 x 5 x (83 - 5) = 2389 N
+        self.assertAlmostEqual(fasteners.ring_nail(45, 150, 5, t_gap=22)[1], 2.38875 * .9 / 1.3, 4)
+        # screw 8 with 60 mm of thread across the grain: 0.52 x 8^-0.5 x 60^-0.1 x 350^0.8 x 8 x 60
+        self.assertAlmostEqual(fasteners.screw_pull(8, 60), .52 * 8 ** -.5 * 60 ** -.1 * 350 ** .8 * 480, 3)
+        # washer head 20 mm: 10 x 400 = 4 kN
+        self.assertAlmostEqual(fasteners.head_pull(20), 4 * .9 / 1.3, 4)
+        # strap 60x2: gross 30 kN, net 0.9 x 46.5 x 2 x 330 / 1.25 = 22.1 kN, 18 nails of 1 kN
+        self.assertAlmostEqual(structure.strap_strength((60, 2, 18), 1), 18, 6); self.assertAlmostEqual(structure.strap_strength((60, 2, 18), 9), .9 * 46.5 * 2 * 330 / 1250, 6)
+
+    def test_checks_inside_the_variants_by_hand(self):
+        row = lambda j, name: next(r for r in j["rows"] if r[0].startswith(name))
+        val = lambda t: float(t.split()[0])
+        def one(house, id, way):
+            return next(j for j in compute({**house, variants.KEY[id]: way})["joints"] if j["id"] == id)
+        # skew screws at 30 degrees: pull in one = U / 4 / cos 30; 37 mm of thread at 60 degrees to the grain
+        j = one({}, "stud_plate", "screws")
+        U = sum(a["n"] for a in j["acts"] if a["case"] == "lift" and not a["hold"])
+        r = row(j, "Uplift, each screw")
+        self.assertAlmostEqual(val(r[2]), U / 4 / math.cos(math.pi / 6), 1)
+        self.assertAlmostEqual(val(r[3]), .52 * 5 ** -.5 * 37 ** -.1 * 350 ** .8 * 5 * 37 * 5 / 8 / (1.2 * .25 + .75) / 1000 * .9 / 1.3, 1)
+        # continuous rod: stretch = T L / (E A)
+        j = one({"bracing": "corner"}, "holddown", "rod")
+        T = val(row(j, "M16 rod")[2]); L = val(row(j, "Rod gets longer")[0].split("over ")[1]) * 1000
+        self.assertAlmostEqual(val(row(j, "Rod gets longer")[2]), T * 1e3 * L / (157 * 210000), 1)
+        # strip under the joist: half the crossing force on 45 x 72 mm
+        j = one({"joist_level": "flush"}, "joist_beam", "ledger")
+        R = next(a["n"] for a in j["acts"] if a["case"] == "weight" and not a["hold"])
+        self.assertAlmostEqual(val(row(j, "Joist crushing on the strip")[2]), R * 1e3 / (45 * 72), 1)
 
 
 class Programme(unittest.TestCase):

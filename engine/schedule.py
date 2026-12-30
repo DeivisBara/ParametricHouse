@@ -9,7 +9,7 @@ def tasks(p, s, rows):
     """id, name, hours, people min and max, trade, tasks before, waiting days after, machines, why, place in the 3D model."""
     h = lambda *w: sum(r["hours"] for r in rows if any(r["name"].startswith(x) for x in w))
     n, piles, slab, mono = len(s["supports"]), p["foundation"] == "piles", p["foundation"] == "slab", s["mono"]
-    steps = sequence.share(rows, dict(n=n * 1.0 if p["foundation"] == "pads" else 0, p=n * .7 + 4 if p["foundation"] == "piles" else 0, h=n * .4 if p["foundation"] != "slab" else 0, f=8 if p["heating"] in ("stove", "combo") else 0))
+    steps = sequence.share(rows, dict(n=n * 1.0 if p["foundation"] == "pads" else 0, p=n * .7 + 4 if p["foundation"] == "piles" else 0, h=n * .2 if p["foundation"] != "slab" else 0, f=8 if p["heating"] in ("stove", "combo") else 0))
     T = []
 
     def add(id, name, lo, hi, pre, trade="crew", wait=0, gear="", why="", stage=None, zone="out"):

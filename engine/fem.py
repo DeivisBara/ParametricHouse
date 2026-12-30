@@ -1,6 +1,8 @@
 """The whole house as a 3D model: bars for timber and steel, membranes with their own nails for every sheet, piles on springs. fem.js solves it.
 x along the house, y from the entrance side to the back, z up from the floor. Units kN and m."""
 import math
+from . import variants
+from .fasteners import SHEET
 from . import truss
 from .structure import CAT, FLOOR_LIVE, G, PART_BRACE, Q
 
@@ -233,7 +235,8 @@ def build(p, s, plan):
                 M.springs.append([at(x, 0.0), 1e6, 1e6, 2e5, 0, 0, 0])
         # one board after another, windows cut out, nailed to every stud, plate, lintel and sill behind it
         if p["bracing"] != "strap":
-            t = M.type("OSB 12 mm, nails every {} mm".format(nail), OSB, 12, 300, br["nail_rd"] / nail * 1000, br["nail_rd"])
+            q_ = SHEET[variants.way("sheet_edge", p, s)[0]]
+            t = M.type("OSB 12 mm, {} every {} mm".format(q_["name"], nail), OSB, 12, q_["k"], br["nail_rd"] / nail * 1000, br["nail_rd"])
             for lo, hi in ([(0.0, len_)] if p["bracing"] in ("osb_in", "osb_out") else [(round(a, 3), round(b, 3)) for a, b in parts]):
                 vs_ = [v for v in verts if lo - .01 <= v <= hi + .01]
                 cu = cuts(vs_, 1.2)
@@ -250,7 +253,7 @@ def build(p, s, plan):
                     hv = [[0 if not (have(i, j) or have(i - 1, j)) else nail if i in (0, len(U) - 1) or have(i, j) != have(i - 1, j) else 2 * nail for j in range(n - 1)] for i in range(len(U))]
                     M.board(t, k, ids, c, hu, hv, .13)
         if p["bracing"] == "strap":
-            st = strap("Wall strap 40×2" + (", one on each face" if br["straps"] > 1 else ""), "wall strap", 40, 2, br["straps"])
+            st = strap("Wall strap {}×{}".format(*br["size"]) + (", one on each face" if br["straps"] > 1 else ""), "wall strap", *br["size"][:2], br["straps"])
             for a, b in parts:
                 a, b = round(a, 3), round(b, 3)
                 M.bar(at(a, 0.0), at(b, th(b)), st, ups, 3, k); M.bar(at(a, th(a)), at(b, 0.0), st, ups, 3, k)
@@ -322,11 +325,11 @@ def build(p, s, plan):
         for a, b in zip(tr, tr[1:]):
             M.bar(row[a, y], row[b, y], rect("Roof battens 45×45", "batten", 45, 45, 0, 0, round(q, 1), f=False), 0, 3, "battens")
     if s["deck"]:
-        t = M.type("Roof boards, OSB 12 mm", OSB, 12, 300, s["stay"]["flow_cap"], s["stay"]["flow_cap"] * .15)
+        t = M.type("Roof boards, OSB 12 mm", OSB, 12, SHEET["screw" if s["stay"]["way"] == "screws" else "std"]["k"], s["stay"]["flow_cap"], s["stay"]["flow_cap"] * .15)
         for side in half:
             M.carpet(t, "deck", tr, sorted(side), lambda x, y: row[x, y], 1.2, 2.4 * math.cos(pitch), 150, "v", .3)
     else:
-        st = strap("Roof strap 40×2", "roof strap", 40, 2)
+        st = strap("Roof strap {}×{}".format(*s["stay"]["size"]), "roof strap", *s["stay"]["size"][:2])
         for side in half:
             n = len(side) - 1
             step = max(1, round(s["stay"]["run"] / sp / n))

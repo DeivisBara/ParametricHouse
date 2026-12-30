@@ -1,6 +1,6 @@
 """Settings in, plain dictionary out. compute(), influence(), ranking() and smallest() are all the interface uses."""
 import json, math
-from . import checks, climate, comfort, energy, fem, fire, furnish, modular, schedule, envelope, joints, layout, moisture, quantities, structure, systems
+from . import checks, climate, comfort, energy, fem, fire, furnish, modular, schedule, envelope, joints, layout, moisture, quantities, structure, systems, variants
 from .params import BY, SCHEMA, clean
 from .structure import CAT
 
@@ -120,7 +120,8 @@ def compute(raw=None, choice=0):
     if tight:
         warnings.append("Not everything fits: " + "; ".join(tight) + ".")
     sv = services(p, rooms, kit, net, e, nets, bill)
-    rows = quantities.items(p, s, area, part_len, len(doors), sv, net, footprint, layers)
+    conn = joints.build(p, s, segs, openings, t)
+    rows = quantities.items(p, s, area, part_len, len(doors), sv, net, footprint, layers, conn)
     ways, weight = quantities.methods(p, s, rows, wall_kg)
     way = next(w for w in ways if w["key"] == p["method"])
     det = quantities.details(p, s, rows, segs, doors, openings)
@@ -162,7 +163,7 @@ def compute(raw=None, choice=0):
     burn = fire.build(p, s, layers)
     if burn["warn"]:
         warnings.append("In a fire this may last less than {} minutes: {}.".format(p["fire"], ", ".join(burn["warn"])))
-    calc, conn = checks.build(p, s, footprint), joints.build(p, s, segs, openings, t)
+    calc = checks.build(p, s, footprint)
     if not any("overloaded" in w for w in warnings):                      # one line for each part or joint that the detailed checks refuse
         warnings += ["{} is overloaded: {}.".format(q["name"], max(q["verdict"], key=lambda v: v[3])[0]) for q in calc if q["use"] > 1.004]
     warnings += ["The joint “{}” is overloaded: {}.".format(j["name"], max(j["rows"], key=lambda v: v[4])[0]) for j in conn if j["use"] > 1.004]
@@ -262,10 +263,34 @@ def smallest(raw):
     return None
 
 
+def compare(r, id, choice=0):
+    """Every way to make one joint in this house: does it hold, and what does the whole house cost with it?"""
+    p, s, out = r["params"], r["structure"], []
+    for w in variants.WAYS[id]:
+        row = dict(key=w[0], name=variants.label(id, w, p), apart=w[3], note=w[4], fits=variants.fits(w[2], p, s), set={variants.KEY[id]: w[0]})
+        if not row["fits"]:
+            out.append({**row, "why": variants.WHY_NOT[w[2]]})
+            continue
+        q = compute({**p, variants.KEY[id]: w[0]}, choice)
+        j = next((j for j in q["joints"] if j["id"] == id), None)
+        if not j:
+            return []
+        worst = max((x for x in j["rows"] if x[4] > 1 or not x[3].startswith("at least")), key=lambda x: x[4], default=["", "", "", "", 0])
+        frame = max((b["use"] for b in q["structure"]["brace"].values()), default=0) if id in ("sheet_edge", "strap") else q["structure"]["stay"]["use"] if id == "roof_brace" else 0      # these also decide the bracing of the whole wall or roof
+        inside_ = q["structure"]["inner_use"] if id == "sheet_edge" else 0
+        use = max(j["use"], frame, inside_)
+        row.update(use=round(use, 3), worst="Interior walls: they take more wind when the outside boards slip more" if inside_ > max(frame, j["use"]) else "Bracing of the whole wall" if frame > j["use"] and id != "roof_brace" else worst[0], holds=use <= 1.004, each=j["each"], hours=round(j["hours"], 3), unit=j.get("unit_cost") or "joint", count=j["count"], diff=q["costs"]["all"] - r["costs"]["all"], own=q["costs"]["own"] - r["costs"]["own"],
+                   chosen=next(x["way"] for x in r["joints"] if x["id"] == id) == w[0], extra="nails every {} mm".format(min(b["nail"] for b in q["structure"]["brace"].values() if b["nail"])) if id == "sheet_edge" else "{} strap{} in each place".format(max(b["straps"] for b in q["structure"]["brace"].values()), "s" if max(b["straps"] for b in q["structure"]["brace"].values()) > 1 else "") if id == "strap" else "")
+        out.append(row)
+    return out
+
+
 def more(raw, what, choice=0):
     """Heavier results that only one view needs."""
     r = compute(raw, choice)
     p = r["params"]
+    if what.startswith("joint:"):
+        return compare(r, what[6:], choice)
     if what == "fem":
         return fem.build(p, r["structure"], r["plan"])
     if what == "schedule":

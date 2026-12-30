@@ -2,7 +2,7 @@
 {
 const $ = i => document.getElementById(i), { esc, n0, eur, f1, how, line, rect, text, poly, arrow, dims } = D;
 const CDN = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/', KEY = 'parametric-house-2', ui = D.ui;
-const FILES = ['__init__.py', 'params.py', 'layout.py', 'structure.py', 'envelope.py', 'quantities.py', 'model.py', 'climate.py', 'energy.py', 'moisture.py', 'systems.py', 'truss.py', 'checks.py', 'joints.py', 'fasteners.py', 'soil.py', 'fem.py', 'fire.py', 'modular.py', 'schedule.py', 'sequence.py', 'comfort.py', 'furnish.py', 'catalogue.json'];
+const FILES = ['__init__.py', 'params.py', 'layout.py', 'structure.py', 'envelope.py', 'quantities.py', 'model.py', 'climate.py', 'energy.py', 'moisture.py', 'systems.py', 'truss.py', 'checks.py', 'joints.py', 'fasteners.py', 'soil.py', 'fem.py', 'fire.py', 'modular.py', 'schedule.py', 'sequence.py', 'variants.py', 'alternatives.py', 'comfort.py', 'furnish.py', 'catalogue.json'];
 const TREE = { Plan: ['Rooms', 'Daylight'], Services: ['Heating', 'Ventilation', 'Water', 'Electricity'], Structure: ['3D model', 'Section', 'Frame', 'Walls', 'Foundation', 'Load cases', 'Calculations', 'Joints', 'Fire'], Energy: ['Build-ups', 'Heat balance'], Build: ['Building sequence', 'Programme', 'Construction'], Decide: ['Savings', 'Replace later', 'Influence'] };
 const DRAWN = ['Rooms', 'Section', 'Frame', 'Walls', 'Foundation'], TABS = Object.values(TREE).flat(), groupOf = v => Object.keys(TREE).find(g => TREE[g].includes(v));
 const NOTES = {
@@ -25,7 +25,7 @@ function form() {
   $('fields').innerHTML = groups.map((g, i) => `<details ${i ? '' : 'open'}><summary><i>${g}</i><span data-g="${g}"></span></summary>${schema.filter(f => f.group === g).map(f =>
     `<div class="f"><label for="${f.key}"${f.how ? ` data-how="${esc(f.how)}"` : ''}><u>${f.label}</u><output id="o_${f.key}"></output></label>${f.type === 'select' ? `<select id="${f.key}">${options(f)}</select>` : `<input type="range" id="${f.key}" min="${f.min}" max="${f.max}" step="${f.step}">`}</div>`).join('')}</details>`).join('');
 }
-const BRIEF = { Size: () => `${f1(st.length)} × ${f1(st.width)} m`, Site: () => `snow ${st.snow}, wind ${st.wind} m/s`, Rooms: () => st.bedrooms + (st.bedrooms === 1 ? ' bedroom' : ' bedrooms'), 'Room plan priorities': () => '', 'Outside walls': () => `${st.stud} mm studs`, Windows: () => say(field('window'), st.window), 'Construction and cost': () => say(field('method'), st.method) };
+const BRIEF = { Joints: () => { const n = schema.filter(f => f.group === 'Joints' && st[f.key] !== f.default).length; return n ? `${n} changed` : 'usual ways' }, Size: () => `${f1(st.length)} × ${f1(st.width)} m`, Site: () => `snow ${st.snow}, wind ${st.wind} m/s`, Rooms: () => st.bedrooms + (st.bedrooms === 1 ? ' bedroom' : ' bedrooms'), 'Room plan priorities': () => '', 'Outside walls': () => `${st.stud} mm studs`, Windows: () => say(field('window'), st.window), 'Construction and cost': () => say(field('method'), st.method) };
 function sync() {
   for (const f of schema) { $(f.key).value = st[f.key]; $('o_' + f.key).textContent = f.type === 'range' ? say(f, st[f.key]) : '' }
   document.querySelectorAll('[data-g]').forEach(e => { const g = e.dataset.g; e.textContent = BRIEF[g] ? BRIEF[g]() : say(schema.find(f => f.group === g), st[schema.find(f => f.group === g).key]) });
@@ -138,7 +138,7 @@ const PAGES = {
       <h3>Which settings matter most</h3><div class="row"><select id="rankfor" aria-label="Result to rank">${[['cost', 'Total cost'], ['heat', 'Heating need'], ['hours', 'Hours on site'], ['weight', 'Weight'], ['sup', 'Number of piles'], ['joints', 'Joints']].map(([k, n]) => `<option value="${k}" ${k === target ? 'selected' : ''}>${n}</option>`).join('')}</select></div><div id="rank" style="margin-top:12px"><p class="dim">Testing every setting…</p></div>`;
   }
 };
-D.more = what => { if (!call) return null; const k = JSON.stringify([st, choice]); if (moreCache.k !== k) moreCache = { k }; return moreCache[what] ??= call('more', [st, what, choice]) };
+D.peek = what => moreCache.k === JSON.stringify([st, choice]) ? moreCache[what] : undefined; D.more = what => { if (!call) return null; const k = JSON.stringify([st, choice]); if (moreCache.k !== k) moreCache = { k }; return moreCache[what] ??= call('more', [st, what, choice]) };
 D.ready = () => !!call; D.redraw = v => { if (view === v) draw() };
 Object.assign(VIEWS, D.views); Object.assign(PAGES, D.pages);
 let moreCache = {}; let rankData = [];
@@ -184,7 +184,7 @@ function show() {
   draw();
 }
 
-D.now = () => R; let due = 0;
+D.now = () => R; D.settings = () => [st, choice]; let due = 0;
 function run() { save(); sync(); if (!call || due) return; due = requestAnimationFrame(() => { due = 0; try { R = call('compute', [st, choice]); choice = R.plan.choice; show() } catch (e) { $('status').textContent = 'Calculation failed: ' + e.message; $('status').hidden = false } }) }
 function set(key, value) {
   const now = Date.now(); if (key !== refKey || now - refTime > 4000) ref = R; refKey = key; refTime = now;   // figures show the change since this control was picked up

@@ -7,7 +7,12 @@ KMOD, KWIND, G, Q = 0.8, 0.9, 1.35, 1.5
 FLOOR_LIVE, FLOOR_DEAD = 2.0, 0.55   # kN/m2, floor without partitions
 P = 0.045                            # plate thickness
 KDEF, PSI2 = 0.6, 0.3                # creep in service class 1, long-term share of floor load
-STRAP_T, STRAP_NAILS = 40 * 2, 12    # steel strap 40 x 2 mm and anchor nails 4x40 at each end
+
+
+def strap_strength(size, aw):
+    """Design tension of a steel strap: full section, net section at three nail holes, and its end nails."""
+    b, t, n = size
+    return min(b * t * 250 / 1000, 0.9 * (b - 3 * 4.5) * t * 330 / 1.25 / 1000, n * aw)
 
 
 def zone(table, pitch):
@@ -179,15 +184,17 @@ def inner_bracing(p, segs, doors, wall_h):
     return out
 
 
-def bracing(p, walls, qp, wall_h, high, rise, mono, dead_line, inner, zones, gap=0, roof_q=0):
+def bracing(p, walls, qp, wall_h, high, rise, mono, dead_line, inner, zones, gap=0, roof_q=0, closest=150):
     """Racking of the outside walls, EN 1995-1-1 9.2.4.2 method A. On a slab interior walls help. On beams and piles they give way with
     the floor, so they are not counted, and the wall sheets also carry the wall across the gap (m) between beams like a deep beam."""
     from . import fasteners
     L, W = p["length"], p["width"]
     peak = rise if not mono else 0
-    nail_rd, nail_mode = fasteners.sheathing_nail()
+    from . import variants
+    nail_rd, nail_mode = fasteners.sheathing_nail(kind=variants.way("sheet_edge", p)[0])
     aw = fasteners.angle_nail(ts=2.0)[0]
-    strap_rd = min(STRAP_T * 250 / 1000, 0.9 * (40 - 3 * 4.5) * 2 * 330 / 1.25 / 1000, STRAP_NAILS * aw)
+    size = variants.STRAPS[variants.way("strap", p)[0]]
+    strap_rd = strap_strength(size, aw)
     side = 0.85 * (zones["D"] - zones["E"])                           # pressure and suction do not peak together, 7.2.2(3)
     mode = p["bracing"]
     out = {}
@@ -221,16 +228,29 @@ def bracing(p, walls, qp, wall_h, high, rise, mono, dead_line, inner, zones, gap
                     break
             each = strap_rd
         else:
-            for nail in (150, 100, 75, 50):
+            for nail in (n for n in (150, 100, 75, 50) if n <= closest):
                 cap = max(0, nail_rd / (nail / 1000) - bridge) * eff
                 if cap >= force:
                     break
         full = sum(b - a for a, b in parts)
         lift = max((max(0, force * (b - a) / full * h / (b - a) - 0.9 * dead_line[k] * (b - a) / 2) for a, b in parts), default=0) if full else 0
-        out[k] = dict(whole=round(whole, 2), inner=round(helped, 2), tie=round(tie, 2), eff=round(eff, 2), height=round(h, 2), force=round(force, 2), capacity=round(cap, 2), use=round(min(9.99, force / cap), 3) if cap else 9.99, nail=nail, straps=straps, bridge=round(bridge, 2), flow=round(force / eff + bridge, 2) if eff else 0, nail_rd=round(nail_rd, 3), nail_mode=nail_mode, strap=round(strap_rd, 1),
+        out[k] = dict(whole=round(whole, 2), inner=round(helped, 2), tie=round(tie, 2), eff=round(eff, 2), height=round(h, 2), force=round(force, 2), capacity=round(cap, 2), use=round(min(9.99, force / cap), 3) if cap else 9.99, nail=nail, straps=straps, size=size, bridge=round(bridge, 2), flow=round(force / eff + bridge, 2) if eff else 0, nail_rd=round(nail_rd, 3), nail_mode=nail_mode, strap=round(strap_rd, 1),
                       strap_force=round(max((force / straps * (b - a) / full * math.hypot(b - a, h) / (b - a) for a, b in parts), default=0), 2) if mode == "strap" else None,
                       parts=[(round(a, 3), round(b, 3)) for a, b in parts], holddowns=2 * len(parts) if lift > 1 else 0, lift=round(lift, 2))
     return out
+
+
+def inner_share(p, brace, inner, whole, axis, sides):
+    """All walls of one direction move together, so the stiffer ones take more. On piles and pads too, as the 3D model shows. Highest use of the interior walls, with a third added for the uneven parts, as in the 3D model."""
+    from . import fasteners, variants
+    walls, each = inner[axis], PART_BRACE[p["partition"]]
+    if not walls or not each or p["bracing"] == "strap":
+        return 0
+    f = fasteners.SHEET[variants.way("sheet_edge", p)[0]]
+    soft = lambda gt, gap, k, h: 1 / (1 / gt + 2 * gap / k * (1 / 1.2 + 1 / h))              # kN/m for each metre: board shear and slip of its fixings
+    out = sum(soft(1.08e6 * .012, brace[k]["nail"] / 1000, f["k"], brace[k]["height"]) * brace[k]["eff"] for k in sides)
+    own = soft(.9e6 * .025, .25, 500 if each >= 1.5 else 300, p["height"])
+    return 1.33 * whole * own / (out + own * sum(w["length"] for w in walls)) / each
 
 
 CEILING = {"gypsum": 1.2, "osb": 4.0}                                  # design shear of the ceiling sheet, kN per m, assumptions
@@ -255,16 +275,21 @@ def roof_stay(p, raw, L, W, rise, wall_h, qp, zones, n_roof, sp, slope_len, mono
     run = min(L, steps * sp)
     length = math.hypot(half, run)
     aw = fasteners.angle_nail(ts=2.0)[0]
-    strap = min(STRAP_T * 250 / 1000, 0.9 * (40 - 3 * 4.5) * 2 * 330 / 1.25 / 1000, STRAP_NAILS * aw)
+    from . import variants
+    way = variants.way("roof_brace", p)[0]
+    size = variants.STRAPS["wide" if way == "wide" else "std"]
+    strap = strap_strength(size, aw)
     pull = F * length / run
     pairs = 1 if deck else min(3, max(1, math.ceil(pull / strap)))
     pull /= pairs
-    nail_rd, _ = fasteners.sheathing_nail()
+    nail_rd, _ = fasteners.sheathing_nail(kind="screw" if way == "screws" else "std")
     flow = 2 * F / half
     screw, mode = fasteners.wood_screw(45, 100, d=5.0, core=3.2, t_gap=22)
     batten = N / 50
     lam = 350 / (45 / math.sqrt(12))
-    return dict(pairs=pairs, force=round(F, 2), hold=round(hold, 2), gable=round(gable, 2), N=round(N, 1), pull=round(pull, 2), strap=round(strap, 1), flow=round(flow, 2), flow_cap=round(nail_rd / 0.15, 2), run=round(run, 2), length=round(length, 2), batten=round(batten, 2), screw=round(screw, 2), mode=mode,
+    if way == "nails":
+        screw, _, mode = fasteners.ring_nail(45, 120, 3.4, t_gap=27)
+    return dict(size=size, way=way, pairs=pairs, force=round(F, 2), hold=round(hold, 2), gable=round(gable, 2), N=round(N, 1), pull=round(pull, 2), strap=round(strap, 1), flow=round(flow, 2), flow_cap=round(nail_rd / 0.15, 2), run=round(run, 2), length=round(length, 2), batten=round(batten, 2), screw=round(screw, 2), mode=mode,
                 kz=round(kc(45, 0.35), 3), slender=round(lam), use=round(max(flow / (nail_rd / 0.15) if deck else pull / strap, batten / screw), 3))
 
 
@@ -348,12 +373,18 @@ def build(p, openings, wall_kg, part_kg, segs, doors):
     raw["lintel"] = dict(b=lintel[0], h=lintel[1], span=widest + 0.1, g=roof_g, q=roof_q, grade="C24")
     dead_line = dict(S=roof_g + wall_dead * wall_h, N=roof_g + wall_dead * high, W=wall_dead * (wall_h + rise / 2), E=wall_dead * (wall_h + rise / 2))
     inner = inner_bracing(p, segs, doors, wall_h)
-    brace = bracing(p, openings, qp, wall_h, high, rise, mono, dead_line, inner, zones, 0 if p["foundation"] == "slab" else W / math.ceil(W / p["max_joist"] - 1e-6), roof_q)
+    for closest in (150, 100, 75, 50):                                  # closer nails make the outside walls stiffer, so they relieve the interior ones
+        brace = bracing(p, openings, qp, wall_h, high, rise, mono, dead_line, inner, zones, 0 if p["foundation"] == "slab" else W / math.ceil(W / p["max_joist"] - 1e-6), roof_q, closest)
+        share = max((inner_share(p, brace, inner, brace[a]["whole"], x, a + c) for a, c, x in (("S", "N", "x"), ("W", "E", "y"))), default=0)
+        if share <= 1:
+            break
     worst = max(brace, key=lambda k: brace[k]["use"])
     side = dict(S="entrance side", N="back", W="left end", E="right end")
     b = brace[worst]
     check("Wind bracing, " + side[worst], b["use"], "Wind pushes {:.1f} kN into this wall, after the interior walls take their share. {} solid piece{} between openings resist{} {:.1f} kN{}.".format(
         b["force"], len(b["parts"]), "" if len(b["parts"]) == 1 else "s", "s" if len(b["parts"]) == 1 else "", b["capacity"], ", nails every {} mm".format(b["nail"]) if b["nail"] else " with steel straps"))
+    if share:
+        check("Interior walls, their share of the wind", share, "All walls in one direction move together, so stiff interior walls take more than soft outside ones. Closer nails in the outside boards relieve them, so the tool picks the spacing for this too.")
     # wind lifting the roof, EQU/STR: 0.9 G + 1.5 W. Inside pressure +0.2, and pressure below the eaves equal to the wall
     def lift(c):
         return 1.5 * qp * ((0.2 - c) * W / 2 + (zones["D"] - zones["G90"]) * p["overhang"]) * sp - 0.9 * roof_dead * (W / 2 + p["overhang"]) * sp
@@ -452,7 +483,7 @@ def build(p, openings, wall_kg, part_kg, segs, doors):
     if ceil["use"] > 1:
         warn.append("The ceiling sheet is overloaded by wind. Choose an OSB ceiling.")
     roof_area = (L + 0.6) * slope_len
-    res.update(raw=raw, zones=zones, base=base if p["foundation"] != "slab" else None, mid_lift=round(max(0, mid_lift), 2), end_lift=round(max(0, end_lift), 2), suction=round(suction, 2), ceiling_dead=0.25 + p["roof_ins"] / 1000 * ins["kg"] / 100, ridge_line=ridge_line, roof_g=roof_g, roof_q=roof_q, inner=inner, walls=walls, brace=brace, uplift_tie=round(net_lift, 2), lintel=lintel, rafter=rafter, chord=chord, roof_m3=roof_m3, roof_count=n_roof, roof_spacing=sp, mono=mono,
+    res.update(raw=raw, zones=zones, base=base if p["foundation"] != "slab" else None, mid_lift=round(max(0, mid_lift), 2), end_lift=round(max(0, end_lift), 2), suction=round(suction, 2), ceiling_dead=0.25 + p["roof_ins"] / 1000 * ins["kg"] / 100, ridge_line=ridge_line, roof_g=roof_g, roof_q=roof_q, inner=inner, inner_use=round(share, 3), walls=walls, brace=brace, uplift_tie=round(net_lift, 2), lintel=lintel, rafter=rafter, chord=chord, roof_m3=roof_m3, roof_count=n_roof, roof_spacing=sp, mono=mono,
                wall_h=wall_h, high=high, rise=rise, slope_len=slope_len, roof_area=roof_area, wall_gross=(L + W) * (wall_h + high), gables=0 if mono else W * rise,
                zf=round(zf, 3), zb=zb, flush=p["joist_level"] == "flush" and p["foundation"] != "slab", deck=deck, stay=stay, ceil=ceil, light=bool(mono and p["rafter_type"] == "ijoist"),
                diagonals=0 if deck else (4 if mono else 8) * stay["pairs"], diag_len=stay["length"], diag_run=stay["run"],

@@ -1,5 +1,5 @@
 """Every input of the concept model. The settings panel is generated from SCHEMA."""
-from . import soil, truss
+from . import soil, truss, variants
 from .structure import CAT
 
 
@@ -105,6 +105,8 @@ SCHEMA = [
     opt("kitchen", "Kitchen", "Construction and cost", "new", [("new", "New"), ("simple", "Simple, base cabinets only"), ("used", "Used, new worktop")]),
     opt("doors", "Interior doors", "Construction and cost", "new", [("new", "New"), ("used", "Used")]),
     opt("finish", "Interior finishes", "Construction and cost", "later", [("later", "Add later"), ("now", "Include now")]),
+
+    *variants.settings(opt),
 ]
 BY = {f["key"]: f for f in SCHEMA}
 DEFAULTS = {f["key"]: f["default"] for f in SCHEMA}

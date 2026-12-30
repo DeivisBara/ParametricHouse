@@ -3,8 +3,9 @@
 Part: name, kind, box (x0, y0, z0, x1, y1, z1) in mm, or a prism: polygon in the y-z plane between x0 and x1, or a cylinder.
 Fixing: kind, from point, to point, diameter. tests/ checks that every fixing really joins two parts.
 """
-import math, re
-from . import fasteners as fx
+import copy, math, re
+from . import fasteners as fx, variants
+from types import SimpleNamespace
 from .structure import CAT, G, KMOD, Q
 
 FY, FU, GM2 = 235, 360, 1.25
@@ -12,7 +13,7 @@ FY, FU, GM2 = 235, 360, 1.25
 
 class Joint:
     def __init__(self, id, name, color, unit, spots, what):
-        self.d = dict(id=id, name=name, color=color, unit=unit, spots=[tuple(round(v, 3) for v in s) for s in spots], count=len(spots), what=what, parts=[], fix=[], rows=[], build=[], acts=[], view="iso")
+        self.d = dict(id=id, name=name, color=color, unit=unit, spots=[tuple(round(v, 3) for v in s) for s in spots], count=len(spots), what=what, parts=[], fix=[], rows=[], build=[], acts=[], kit=[], hours=0, view="iso")
 
     def box(self, name, kind, *b):
         self.d["parts"].append(dict(name=name, kind=kind, box=[round(v, 1) for v in b])); return self
@@ -58,10 +59,34 @@ class Joint:
     def say(self, *t):
         self.d["build"] += list(t); return self
 
+    def need(self, hours, *things):
+        """What one joint takes: (name, number, price of one) and hours of bare work."""
+        self.d["hours"] = hours
+        self.d["kit"] = [[n, round(q, 2), round(c, 3)] for n, q, c in things]; return self
+
+    def fork(self, keep=(), rows=(), words=(), fix=None, drop=()):
+        """The same joint made another way: wood and loads stay, steel, fixings and checks go unless named.
+        keep and drop: beginnings of part names; rows: beginnings of checks that stay; words: replacements in the labels of the forces."""
+        n = Joint.__new__(Joint)
+        n.d = copy.deepcopy(self.d)
+        n.d["parts"] = [q for q in n.d["parts"] if (q["kind"] != "steel" or any(q["name"].startswith(k) for k in keep)) and not any(q["name"].startswith(k) for k in drop)]
+        n.d["fix"] = [f for f in n.d["fix"] if fix and fix(f)]
+        n.d["rows"] = [q for q in n.d["rows"] if any(q[0].startswith(k) for k in rows)]
+        n.d["build"], n.d["kit"], n.d["hours"] = [], [], 0
+        for a in n.d["acts"]:
+            for x, y in words:
+                a["text"] = a["text"].replace(x, y)
+        return n
+
+    def cylinder(self, name, x, y, r, z0, z1):
+        return self.tube(name, x, y, r, z0, z1)
+
     def done(self):
         for r in self.d["rows"]:                                        # which load case each check belongs to
             n = r[0].lower()
             r.append("" if r[3].startswith("at ") else "lift" if re.search("uplift|pulled from the plate|rod |washer|bracket|open|in the stud|splitting", n) and "suck" not in n else "weight" if re.search("crush|bending under|bending beside|short studs|head plate|weld|hanger|sideways buckling", n) else "wind")
+        self.d["each"] = round(sum(q * c for _, q, c in self.d["kit"]), 2)
+        self.d["kg"] = round(sum((q["box"][3] - q["box"][0]) * (q["box"][4] - q["box"][1]) * (q["box"][5] - q["box"][2]) for q in self.d["parts"] if q["kind"] == "steel" and "box" in q) * 7.85e-6, 2)
         self.d["use"] = max((r[4] for r in self.d["rows"] if r[4] > 1 or not r[3].startswith("at least")), default=0)
         return self.d
 
@@ -82,7 +107,20 @@ def angle(j, x, y0, y1, z, leg, t, into, side=1, pts_v=(), pts_h=(), length=40, 
         j.put("nail", (x + s * dx, y, z + t + 1), (x + s * dx, y, z + t - length), 4)
 
 
-def build(p, s, segs, openings, t):
+def build(p, s, segs, openings, t, picks=None):
+    """All joints of the house, each made in the chosen way. picks: {joint: way} instead of the settings, to compare."""
+    from . import alternatives
+    p = {**p, **{variants.KEY[k]: v for k, v in (picks or {}).items()}}
+
+    def close(j, **c):
+        id = j.d["id"]
+        w = variants.way(id, p, s)
+        if w[0] in alternatives.MAKE.get(id, {}):
+            j = alternatives.MAKE[id][w[0]](j, SimpleNamespace(p=p, s=s, D=D, H=H, slab=slab, flush=flush, hj=hj, nv=nv, nx=nx, base=base, **c))
+        if w[0] != "std" and id not in variants.COUPLED:
+            j.d["what"] = w[4]
+        j.d.update(way=w[0], way_name=variants.label(id, w, p), apart=w[3], note=w[4])
+        out.append(j.done())
     L, W, raw, br, base = p["length"], p["width"], s["raw"], s["brace"], s["base"]
     slab, D, H = p["foundation"] == "slab", p["stud"], s["high"]
     hj = s["joist"][1] if s["joist"] else 195
@@ -135,8 +173,14 @@ def build(p, s, segs, openings, t):
         for c_, sg in (("wind", 1), ("back", -1)):
             j.act(c_, (0, -sg * bw / 2, bh * .7), (0, sg, 0), side, "wind").act(c_, (0, sg * r, -300), (0, -sg, 0), side, "soil holds back").act(c_, (0, 0, bh), (0, 0, -1), N * .5, "weight meanwhile").rest(c_, (0, 0, -360), "pile carries" if base["kind"] == "pile" else "pad carries")
         j.act("lift", (0, 0, bh), (0, 0, 1), max(up, .1), "storm").act("lift", (0, 0, -360), (0, 0, -1), max(up, .1), "plate in the soil")
+        if base["kind"] != "pile":                                        # the head plate of a pad is bolted down into the concrete
+            for x in (-pl / 2 + 20, pl / 2 - 20):
+                j.put("bolt", (x, 0, 12), (x, 0, -tp - 110), 12)
+            Tc = up / 2
+            j.row("Each M12 anchor in the pad, uplift (typical anchor)", "EN 1992-4", Tc, 9, Tc / 9)
+        j.need(.3, ("Welded cradle, hot-dip galvanised", 1, 14), ("Bolt M12×{:.0f}, nut, 2 washers".format(bw + 40), 2, 1.3), ("Bitumen felt pad", 1, .3), *([] if base["kind"] == "pile" else [("Anchor M12×110", 2, 1.4)]))
         j.say("Weld or screw the cradle to the tube after cutting it to level.", "Bitumen felt between steel and wood.", "Two M12 bolts with washers through both side plates.")
-        out.append(j.done())
+        close(j, bw=bw, bh=bh, N=N, side=side, up=up, r=r, pl=pl, tp=tp, c=c)
 
         d = raw["joist"]
         R, spots = (G * d["g"] + Q * d["q"]) * d["span"], [(min(L, i * .6), l["y"], 0.35 + bh / 1000) for i in range(s["joists"]) for l in s["lines"]]
@@ -190,7 +234,11 @@ def build(p, s, segs, openings, t):
             for c_, sg in (("wind", 1), ("back", -1)):
                 j.act(c_, (0, -sg * 420, jh * .8), (0, sg, 0), h1, "wind").act(c_, (200, sg * bw / 2, -bh / 2), (0, -sg, 0), h1, "beam holds back").act(c_, (-sg * 60, 0, jh), (sg, 0, 0), h1 * .6, "tries to roll the joist").rest(c_, (sg * 200, 0, jh / 2), "blocking and angles hold")
             j.say("Two angles 90×90×65×2.5, eight 4×40 anchor nails in each.", "Solid blocking between joists over every beam and at 2.4 m spacing: without it the joists can roll over.")
-        out.append(j.done())
+        if flush:
+            j.need(.16, ("Joist hanger {}×{:.0f}".format(jb, hh), 1, 2.84), ("Anchor nail 4×40", 12, .03))
+        else:
+            j.need(.2, ("Angle 90×90×65×2.5", 2, .92), ("Anchor nail 4×40", 16, .03), ("Blocking 45×{}, its share".format(jh), 1, 2.5))
+        close(j, jb=jb, jh=jh, bw=bw, bh=bh, R=R, h1=h1)
 
     edge = 0 if p["bracing"] == "strap" else max(b["flow"] * b["height"] for b in br.values()) / (4.6 if p["bracing"] == "corner" else 3)          # at the corner boards the hold-downs take most of it
     # wall to floor
@@ -210,10 +258,10 @@ def build(p, s, segs, openings, t):
             j.put("nail", (x, D + 13, z0 - 22), (x, D - 47, z0 - 22), 2.5)
     if slab:
         j.box("Concrete slab", "concrete", -420, -60, -150, 420, 600, 0)
-        step = next((q for q in (1200, 900, 600, 400) if res * q / 1000 <= 5.5), 300)
+        cap = fx.design(fx.steel_wood(3, 45, fx.bearing(350, 12, True) / 1.53, fx.yielding(12, 400), 12)[0])
+        step = next((q for q in (1200, 900, 600, 400, 300) if res * q / 1000 <= cap), 200)
         for x in (-150, 150):
             j.put("bolt", (x, D / 2, z0 + 12), (x, D / 2, -80), 12)
-        cap = fx.design(fx.steel_wood(3, 45, fx.bearing(350, 12, True) / 1.53, fx.yielding(12, 400), 12)[0])
         j.row("Each M12 anchor, sideways", "EC5 8.2.3", res * step / 1000, cap, res * step / 1000 / cap)
         j.say("M12 anchors every {} mm, 80 mm into the concrete, washers 50×50×4.".format(step), "Damp-proof strip below the plate.")
     else:
@@ -239,7 +287,9 @@ def build(p, s, segs, openings, t):
     sg_, lim = press(ax, 45, D, 1.25, extra=0)
     lim2 = lim
     j.row("Plate crushed by a stud", "EC5 6.1.5", ax * 1e3 / (D * (45 + 60)), lim2, ax * 1e3 / (D * 105) / lim2, "N/mm²")
-    out.append(j.done())
+    j.d["unit_cost"] = "metre of wall"
+    j.need(*((.1 * 1000 / step, ("Anchor M12×140 with washer 50×50", 1000 / step, 1.7), ("Damp-proof strip, m", 1, .4)) if slab else (.02 * 1000 / step, ("Screw 6×160", 1000 / step, .22))))
+    close(j, v=v, w=w, res=res, z0=z0, step=step)
 
     # stud to plate. A board that is pushed over also lifts the stud at its edge: about a third of the shear along that edge, from the 3D model
     studs = [((m[1], 0 if k == "S" else W) if k in "SN" else (0 if k == "W" else L, m[1])) for k, q in s["walls"].items() for m in q if m[0] == "stud"]
@@ -272,7 +322,8 @@ def build(p, s, segs, openings, t):
         j.act("lift", (sg * 60, D / 2, 0), (0, 0, -1), U / 2, "nails hold", hold=True)
     j.say("Two angles 90×90×65×2.5 at each stud end, one on each side, four 4×40 anchor nails in each leg.", "Both sides matter in a storm: with one angle the pull is off-centre, the free edge of the stud opens like a hinge and pries the angle up. The two angles share the lift evenly and the stud stays square.",
           "Nails into the end grain of the stud do not count (EC5 8.3.1.2), so they are only for assembly.")
-    out.append(j.done())
+    j.need(.12, ("Angle 90×90×65×2.5", 2, .66), ("Anchor nail 4×40", 16, .03))
+    close(j, ax=ax, lim=lim, pull=pull, U=U)
 
     # sheathing edge or strap
     worst = max(br.values(), key=lambda b: b["use"])
@@ -280,46 +331,72 @@ def build(p, s, segs, openings, t):
         S = worst["strap_force"]
         ends = [((x, 0 if k == "S" else W) if k in "SN" else (0 if k == "W" else L, x)) for k, b in br.items() for q in b["parts"] for x in q]
         j = Joint("strap", "Bracing strap to plate and stud", "purple", "pcs", [(x, y, z) for x, y in ends for z in (zf, top)], "The strap is a tie. It works only when pulled, so there are two that cross.")
+        b_, t_, n_ = worst["size"]
         a = math.atan2(s["wall_h"] * 1000, (worst["parts"][0][1] - worst["parts"][0][0]) * 1000)
-        j.box("Bottom plate 45×{}".format(D), "wood", -45, 0, 0, 500, D, 45).box("Double end stud", "wood", -45, 0, 45, 45, D, 500)
-        j.d["parts"].append(dict(name="Steel strap 40×2, S250", kind="steel", strap=[-32, 22, round(math.degrees(a), 1), 520, 40]))
-        for i in range(12):
-            q, e = 12 + (i // 3) * 28, (i % 3 - 1) * 13
-            x, z = -32 + q * math.cos(a) + e * math.sin(a), 22 + q * math.sin(a) - e * math.cos(a)
+        # places for the nails: 3 d from every edge of plate and studs, two and one in turn; enough studs side by side to find room for all
+        row, places, m_ = 13 if b_ == 40 else 21, [], 1
+        while len(places) < n_ and m_ < 6:
+            m_ += 1
+            places = []
+            for i in range(26):
+                for e in (0,) if i % 2 else (-row, row):
+                    x, z = -32 + (12 + 14 * i) * math.cos(a) + e * math.sin(a), 22 + (12 + 14 * i) * math.sin(a) - e * math.cos(a)
+                    if (12 <= z <= 33 and x >= -33) or (z >= 57 and any(12 <= x + 45 - 45 * q_ <= 33 for q_ in range(m_))):
+                        places.append((x, z))
+        right = m_ * 45 - 45
+        j.box("Bottom plate 45×{}".format(D), "wood", -45, 0, 0, max(500, right + 60), D, 45).box("End studs {}×45×{}".format(m_, D), "wood", -45, 0, 45, right, D, 500)
+        j.d["parts"].append(dict(name="Steel strap {}×{}, S250".format(b_, t_), kind="steel", strap=[-32, 22, round(math.degrees(a), 1), 520, b_]))
+        for x, z in places[:n_]:
             j.put("nail", (x, -3, z), (x, 38, z), 4)
-        j.row("Strap, full section", "EC3 6.2.3", S, 80 * 250 / 1000, S / 20).row("Strap at the nail holes", "EC3 6.2.3", S, .9 * 53 * 330 / 1.25 / 1000, S / (.9 * 53 * 330 / 1.25 / 1000)).row("12 nails 4×40", "EC5 8.2.3", S, 12 * ap, S / (12 * ap))
+        if len(places) < n_:
+            j.row("Room for {} nails".format(n_), "EC5 table 8.2", n_, len(places), n_ / max(1, len(places)), "")
+        full, net = b_ * t_ * 250 / 1000, .9 * (b_ - 13.5) * t_ * 330 / 1.25 / 1000
+        j.row("Strap, full section", "EC3 6.2.3", S, full, S / full).row("Strap at the nail holes", "EC3 6.2.3", S, net, S / net).row("{} nails 4×40".format(n_), "EC5 8.2.3", S, n_ * ap, S / (n_ * ap))
         if worst["straps"] < 2:                                          # the strap lies on one face, so it bends the end stud
-            Me, Wd = S * math.sin(a) * D / 2 / 1000 / 2, 90 * D ** 2 / 6
-            ue = S * math.sin(a) * 1e3 / (90 * D) / (21 * .9 / 1.3) + Me * 1e6 / Wd / (24 * .9 / 1.3)
+            Me, Wd = S * math.sin(a) * D / 2 / 1000 / 2, 45 * m_ * D ** 2 / 6
+            ue = S * math.sin(a) * 1e3 / (45 * m_ * D) / (21 * .9 / 1.3) + Me * 1e6 / Wd / (24 * .9 / 1.3)
             j.row("End studs, squeezed and bent because the strap lies on one face", "EC5 6.2.4", ue, 1, ue, "")
         for c_, sg in (("wind", 1),):
             j.act(c_, (-32 + 520 * math.cos(a), -10, 22 + 520 * math.sin(a)), (round(math.cos(a), 3), 0, round(math.sin(a), 3)), S, "pull in the strap").act(c_, (500, D / 2, 22), (-1, 0, 0), S * math.cos(a), "floor holds back").act(c_, (0, D / 2, 0), (0, 0, -1), S * math.sin(a), "must be tied down")
         j.act("back", (0, D / 2, 500), (0, 0, -1), S * math.sin(a), "wind turned: this strap is slack, the stud is squeezed").rest("back", (0, D / 2, 0), "floor carries").act("weight", (0, D / 2, 500), (0, 0, -1), ax, "roof").rest("weight", (0, D / 2, 0), "floor carries")
-        j.say("Tighten each strap with a tensioner.", "12 anchor nails 4×40 at each end into plate and double stud.")
-        out.append(j.done())
+        j.say("Tighten each strap with a tensioner.", "{} anchor nails 4×40 at each end into plate and end studs.".format(n_))
+        j.need(.12, ("Anchor nail 4×40", n_, .03), ("Tensioner, half", .5, 1.6), *([("End stud, {} more".format(m_ - 2), .5 * (m_ - 2), .045 * D / 1000 * H * 385)] if m_ > 2 else []))
+        close(j, S=S, a=a, ap=ap)
     else:
         nail, q = worst["nail"], worst["flow"]
         ends = [((x, 0 if k == "S" else W) if k in "SN" else (0 if k == "W" else L, x)) for k, b in br.items() for a_, b_ in b["parts"] for i in range(int((b_ - a_) / 1.2) + 1) for x in (a_ + i * 1.2,)]
         j = Joint("sheet_edge", "OSB sheet to stud", "purple", "pcs", [(x, y, zf + s["wall_h"] / 2) for x, y in ends], "This is what braces the wall. Every nail along the sheet edge passes on a little of the wind, and the sheet stays square.")
         yi = (D, D + 12) if p["bracing"] != "osb_out" else (-12, 0)
-        j.box("Stud 45×{} C24".format(D), "wood", -22.5, 0, 0, 22.5, D, 600).box("OSB/3 12 mm, left sheet", "osb", -420, yi[0], 0, -1.5, yi[1], 600).box("OSB/3 12 mm, right sheet", "osb", 1.5, yi[0], 0, 420, yi[1], 600)
+        kind = variants.way("sheet_edge", p, s)[0]
+        f_ = fx.SHEET[kind]
+        two, at_ = kind == "nail28", 21 if kind == "nail28" else 12 if kind == "screw" else 11 if kind == "staple" else 10
+        if two:
+            j.box("Stud 45×{} C24".format(D), "wood", -45, 0, 0, 0, D, 600).box("Second stud 45×{} C24".format(D), "wood", 0, 0, 0, 45, D, 600)
+        else:
+            j.box("Stud 45×{} C24".format(D), "wood", -22.5, 0, 0, 22.5, D, 600)
+        j.box("OSB/3 12 mm, left sheet", "osb", -420, yi[0], 0, -1.5, yi[1], 600).box("OSB/3 12 mm, right sheet", "osb", 1.5, yi[0], 0, 420, yi[1], 600)
         for z in range(nail // 2, 600, nail):
-            for x in (-10, 10):
-                j.put("nail", (x, yi[1] + 1 if yi[0] > 0 else -13, z), (x, yi[1] - 59 if yi[0] > 0 else 47, z), 2.5)
+            for x in (-at_, at_):
+                for e in ((-3.5, 3.5) if kind == "staple" else (0,)):        # the two legs of a staple, set at 45 degrees
+                    j.put("screw" if kind == "screw" else "nail", (x + e, yi[1] + 1 if yi[0] > 0 else -13, z + e), (x + e, yi[1] + 1 - f_["length"] if yi[0] > 0 else f_["length"] - 13, z + e), f_["d"])
         load = q * nail / 1000
-        j.row("Each nail 2.5×60, " + worst["nail_mode"], "EC5 8.2.2, 9.2.4.2", load, worst["nail_rd"], load / worst["nail_rd"])
+        j.row("Each " + f_["name"] + ", " + worst["nail_mode"], "EC5 8.2.2, 9.2.4.2", load, worst["nail_rd"], load / worst["nail_rd"])
         tau, tr = q / 12, 6.8 * 0.9 / 1.2
         j.row("Shear in the sheet", "EC5 6.1.7", tau, tr, tau / tr, "N/mm²")
         slim = (p["stud_spacing"] - 45) / 12
         j.d["rows"].append(["Sheet buckling, clear width / thickness", "EC5 9.2.4.2 (11)", "{:.0f}".format(slim), "at most 100", round(slim / 100, 3)])
-        j.must("Nail to sheet edge", "EC5 table 8.2, 3d", 8.5, 7.5).must("Nail to stud edge", "EC5 table 8.2, 5d", 12.5, 12.5)
+        e_ = 3.5 if kind == "staple" else 0
+        j.must("Fixing to board edge", "EC5 table 8.2, 3d", at_ - e_ - 1.5, 3 * f_["d"]).must("Fixing to stud edge", "EC5 table 8.2, 5d, with a drill tip 3d" if kind == "screw" else "EC5 table 8.2, 5d", (45 if two else 22.5) - at_ - e_, (3 if kind == "screw" else 5) * f_["d"])
+        per = 2.9 / nail * 1000                                              # fixings on one square metre: board edges, and the studs between at twice the spacing
+        j.d["unit_cost"] = "m² of board"
+        j.need(per * f_["hours"], (f_["name"][0].upper() + f_["name"][1:], per, f_["price"]), *([("Second stud at board joints, m", .83, .045 * D / 1000 * 385)] if two else []))
         face = yi[1] + 4 if yi[0] > 0 else -16
         for c_, sg in (("wind", 1), ("back", -1)):
             j.act(c_, (-sg * 420, face, 600), (sg, 0, 0), q * .84, "shear along the top of this piece").act(c_, (sg * 420, face, 0), (-sg, 0, 0), q * .84, "nails below hold", hold=True).act(c_, (-420, face, 300), (0, 0, -sg), q * .6, "nails on this edge hold", hold=True).act(c_, (420, face, 300), (0, 0, sg), q * .6, "nails on this edge hold", hold=True)
         j.act("weight", (0, D / 2, 600), (0, 0, -1), ax, "stays in the stud, not in the sheet").rest("weight", (0, D / 2, 0), "stud carries on")
         j.act("lift", (0, D / 2, 600), (0, 0, 1), max(.1, worst["lift"]), "at the ends of a wall piece").rest("lift", (0, D / 2, 0), "hold-down holds")
-        j.say("2.5×60 ring nails every {} mm along all sheet edges and every {} mm on the studs between.".format(nail, 2 * nail), "Leave 3 mm between sheets.")
-        out.append(j.done())
+        j.say("{} every {} mm along all board edges and every {} mm on the studs between.".format(f_["name"][0].upper() + f_["name"][1:], nail, 2 * nail), "Leave 3 mm between sheets.")
+        close(j)
 
     # lintel
     d = raw["lintel"]
@@ -354,7 +431,8 @@ def build(p, s, segs, openings, t):
     j.act("lift", (400, lb / 2, lh), (0, 0, 1), Uw, "roof lifts").act("lift", (-22, 0, zc), (0, 0, -1), Uw / 4, "plate holds", hold=True).act("lift", (30, D * .55, lh + 40), (0, 0, -1), Uw / 4, "angle holds", hold=True).act("lift", (560, lb / 2, 0), (0, 0, -1), Uw / 2, "the other end holds", hold=True)
     j.row("Uplift on the outside plate, 3 nails", "EC5 8.2.3", Uw / 4, 3 * ap, Uw / 4 / (3 * ap)).row("Uplift on the inside angle, 3 nails pulled out, with prying", "EC5 8.3.2", Uw / 4 * 2, 3 * nx, Uw / 4 * 2 / (3 * nx))
     j.say("{} short stud{} under each end, nailed to the full stud with 3.1×80 every 300 mm.".format(n, "s" if n > 1 else ""), "Flat plate 160×80×2 on the outside, three 4×40 nails on each side.", "One angle 70×70×55×2 on top of the lintel, near its inner edge.")
-    out.append(j.done())
+    j.need(.16, ("Flat plate 160×80×2", 1, .7), ("Angle 70×70×55×2", 1, .6), ("Anchor nail 4×40", 12, .03), ("Nail 3.1×80", 3 * n, .012))
+    close(j, R=R, lb=lb, lh=lh, n=n, zc=zc, ya=ya, Fw=Fw, Uw=Uw, ap=ap)
 
     # truss or rafter to wall
     hc = (s["rafter"] or s["chord"])[1]
@@ -392,12 +470,16 @@ def build(p, s, segs, openings, t):
     z_ = 48 + yb * tn if s["light"] else 0
     if s["light"]:                                                       # twisted straps from the web filler down to the plate edge
         for sg in (1, -1):
-            j.box("Steel strap 40×2, over the rafter side", "steel", min(sg * bc / 2, sg * (bc / 2 + 2)), yb - 20, -80, max(sg * bc / 2, sg * (bc / 2 + 2)), yb + 20, z_ + 120)
-            j.box("Blocking on the plate", "wood", min(sg * (bc / 2), sg * (bc / 2 + 2)) if False else (bc / 2 + 2 if sg > 0 else -bc / 2 - 47), yb - 60, 0, (bc / 2 + 47 if sg > 0 else -bc / 2 - 2), yb + 60, 45)
+            j.box("Steel strap 40×2, over the rafter side", "steel", min(sg * bc / 2, sg * (bc / 2 + 2)), yb - 20, 0, max(sg * bc / 2, sg * (bc / 2 + 2)), yb + 20, z_ + 120)
+            j.box("Blocking 45×70, screwed to the plate", "wood", bc / 2 + 2 if sg > 0 else -bc / 2 - 47, yb - 70, 0, bc / 2 + 47 if sg > 0 else -bc / 2 - 2, yb + 70, 70)
             for n_ in range(4):
                 j.put("nail", (sg * (bc / 2 + 3), yb + (-8 if n_ % 2 else 8), z_ + 25 + 25 * n_), (sg * (bc / 2 - 24), yb + (-8 if n_ % 2 else 8), z_ + 25 + 25 * n_), 4)
-                if n_ < 2:
-                    j.put("nail", (sg * (bc / 2 - 1), yb - 10 + 20 * n_, 22), (sg * (bc / 2 + 40), yb - 10 + 20 * n_, 22), 4)
+            for y__, z__ in ((yb - 8, 24), (yb + 8, 38), (yb - 8, 52)):
+                j.put("nail", (sg * (bc / 2 - 1), y__, z__), (sg * (bc / 2 + 40), y__, z__), 4)
+            for y__ in (yb - 45, yb + 45):
+                j.put("screw", (sg * (bc / 2 + 24.5), y__, 71), (sg * (bc / 2 + 24.5), y__, -49), 6)
+        bs = 4 * fx.design(fx.screw_pull(6, 43) / 1000)
+        j.row("Uplift, 6 nails from the strap into the blocking", "EC5 8.2.3", up, 6 * nv, up / (6 * nv)).row("Uplift, 4 blocking screws 6×120 pulled from the plate", "EC5 8.7.2", up, bs, up / bs)
     else:
       angle(j, x1, yb - 32, yb + 32, 0, 90, 2.5, None, 1, [(yb - 20, 30), (yb + 20, 30), (yb - 20, 62), (yb + 20, 62)], [(yb - 20, 50), (yb + 20, 50), (yb - 20, 80), (yb + 20, 80)])
     if not s["light"]:
@@ -421,9 +503,10 @@ def build(p, s, segs, openings, t):
     j.act("weight", (0, D / 2, zt_), (0, 0, -1), react, "roof and snow").act("weight", (0, D / 2, -420), (0, 0, 1), react, "stud carries")
     for c_, sg in (("wind", 1), ("back", -1)):
         j.act(c_, (0, (0 if sg > 0 else D), -60), (0, sg, 0), ws, "wind on the wall top").act(c_, (0, (700 if sg < 0 else 420), hc / 2), (0, -sg, 0), ws, "ceiling holds back")
-    j.act("lift", (0, D / 2, zt_), (0, 0, 1), up, "storm on the roof").act("lift", (120, D / 2, -90), (0, 0, -1), up, "angles pull down")
-    j.say("Two angles 90×90×65×2.5, one on each side, four 4×40 anchor nails in every leg." if not s["light"] else "Straps 40×2 on both sides, four nails through the web filler and two into blocking on the plate. Never notch the bottom flange.", "At the gables the uplift is {:.1f} kN; elsewhere {:.1f} kN.".format(s["end_lift"], s["mid_lift"]), *(["The rafter never needs a deep notch: keep at least three quarters of its depth."] if s["mono"] and not s["light"] else []))
-    out.append(j.done())
+    j.act("lift", (0, D / 2, zt_), (0, 0, 1), up, "storm on the roof").act("lift", (120, D / 2, -90), (0, 0, -1), up, "straps pull down" if s["light"] else "angles pull down")
+    j.say("Two angles 90×90×65×2.5, one on each side, four 4×40 anchor nails in every leg." if not s["light"] else "Straps 40×2 on both sides, four nails through the web filler and three into a blocking piece that is screwed to the plate with two 6×120. Never notch the bottom flange.", "At the gables the uplift is {:.1f} kN; elsewhere {:.1f} kN.".format(s["end_lift"], s["mid_lift"]), *(["The rafter never needs a deep notch: keep at least three quarters of its depth."] if s["mono"] and not s["light"] else []))
+    j.need(.2, *((("Steel strap 40×2, 250 mm", 2, 1.1), ("Anchor nail 4×40", 14, .03), ("Blocking 45×70, screwed", 2, .5), ("Screw 6×120", 4, .16)) if s["light"] else (("Angle 90×90×65×2.5", 2, 1.36), ("Anchor nail 4×40", 16, .03))))
+    close(j, up=up, ws=ws, react=react, bc=bc, hc=hc, tn=tn)
 
     # roof plane, drawn flat
     y_ = s["stay"]
@@ -433,13 +516,16 @@ def build(p, s, segs, openings, t):
     if s["deck"]:
         j = Joint("roof_brace", "Roof boards to rafter", "teal", "pcs", grid_, "OSB sheets on the rafters turn each roof slope into a stiff plate. They hold every rafter upright along its whole length and take the wind on the gable.")
         j.box("{} {}×{}".format(rn, bc, hc), "wood", -bc / 2, -500, -hc, bc / 2, 500, 0).box("OSB 12 mm, left sheet", "osb", -420, -500, 0, -1.5, 500, 12).box("OSB 12 mm, right sheet", "osb", 1.5, -500, 0, 420, 500, 12)
+        f_ = fx.SHEET["screw" if y_["way"] == "screws" else "std"]
         for v_ in range(-450, 451, 150):
-            for x in (-10, 10):
-                j.put("nail", (x, v_, 13), (x, v_, -47), 2.5)
-        j.row("Each nail 2.5×60 along the sheet edge", "EC5 9.2.4.2", y_["flow"] * .15, y_["flow_cap"] * .15, y_["flow"] / y_["flow_cap"])
+            for x in (-12, 12) if y_["way"] == "screws" else (-10, 10):
+                j.put("screw" if y_["way"] == "screws" else "nail", (x, v_, 13), (x, v_, 13 - f_["length"]), f_["d"])
+        j.d["unit_cost"] = "m² of roof"
+        j.need(19 * f_["hours"], (f_["name"][0].upper() + f_["name"][1:], 19, f_["price"]))
+        j.row("Each {} along the sheet edge".format(f_["name"]), "EC5 9.2.4.2", y_["flow"] * .15, y_["flow_cap"] * .15, y_["flow"] / y_["flow_cap"])
         j.d["rows"].append(["Rafter sideways buckling, nailed every 150 mm", "EC5 6.3.2", "0.15 m", "factor 1.00", 0.0])
-        j.act("weight", (0, 500, -hc / 2), (0, -1, 0), y_["N"], "rafter is squeezed").act("weight", (0, -500, -hc / 2), (0, 1, 0), y_["N"], "lower part holds against it").act("wind", (-420, 300, 6), (1, 0, 0), y_["force"], "wind on the gable").act("back", (420, 300, 6), (-1, 0, 0), y_["force"], "wind on the gable").act("lift", (0, 0, 12), (0, 0, 1), 1.5 * s["qp"] * 1.2 * .15 * s["roof_spacing"], "suction on each nail").rest("lift", (0, 0, -hc), "nail holds").rest("wind", (420, -300, 6), "next sheet holds").rest("back", (-420, -300, 6), "next sheet holds")
-        j.say("2.5×60 nails every 150 mm on edges, 300 mm between.", "Stagger the sheets like bricks, long side across the rafters.")
+        j.act("weight", (0, 500, -hc / 2), (0, -1, 0), y_["N"], "rafter is squeezed").act("weight", (0, -500, -hc / 2), (0, 1, 0), y_["N"], "lower part holds against it").act("wind", (-420, 300, 6), (1, 0, 0), y_["force"], "wind on the gable").act("back", (420, 300, 6), (-1, 0, 0), y_["force"], "wind on the gable").act("lift", (0, 0, 12), (0, 0, 1), 1.5 * s["qp"] * 1.2 * .15 * s["roof_spacing"], "suction on each fixing").rest("lift", (0, 0, -hc), "it holds in the rafter").rest("wind", (420, -300, 6), "next sheet holds").rest("back", (-420, -300, 6), "next sheet holds")
+        j.say("{} every 150 mm on edges, 300 mm between.".format(f_["name"][0].upper() + f_["name"][1:]), "Stagger the sheets like bricks, long side across the rafters.")
     else:
         j = Joint("roof_brace", "Strap and battens on the rafters", "teal", "pcs", grid_, "This is what stops the rafters from buckling sideways. Battens tie them together every 350 mm, and crossed steel straps stop the whole row from leaning. Drawn flat, without the slope.")
         ang, sl_ = math.atan2(y_["length"] ** 2 - y_["run"] ** 2 and math.sqrt(y_["length"] ** 2 - y_["run"] ** 2), y_["run"]), xs_[1]
@@ -448,7 +534,7 @@ def build(p, s, segs, openings, t):
         dg = math.degrees(ang)
         lg = 560
         for sg in (1, -1):
-            j.turned(("Steel strap 40×2, crossing pair", "steel"), sl_ / 2 - lg, -20, 0 if sg > 0 else 2, sl_ / 2 + lg, 20, 2 if sg > 0 else 4, deg=sg * dg)
+            j.turned(("Steel strap {}×2, crossing pair".format(y_["size"][0]), "steel"), sl_ / 2 - lg, -y_["size"][0] / 2, 0 if sg > 0 else 2, sl_ / 2 + lg, y_["size"][0] / 2, 2 if sg > 0 else 4, deg=sg * dg)
             for x in xs_:
                 yy = sg * (x - sl_ / 2) * math.tan(ang)
                 if abs(yy) < 430:
@@ -459,18 +545,25 @@ def build(p, s, segs, openings, t):
         for x in xs_:
             j.box("Counter batten 22×45, over the underlay", "wood", x - 22, -450, 5, x + 22, 450, 27)
             for v_ in (-350, 0, 350):
-                j.put("screw", (x + 12, v_ + 6, 73), (x + 12, v_ + 6, -47), 5)
-        j.row("Strap pulled, {} pair{} at each end".format(y_["pairs"], "s" if y_["pairs"] > 1 else ""), "EC3 6.2.3", y_["pull"], y_["strap"], y_["pull"] / y_["strap"]).row("Each batten screw 5×120, holding the rafter straight", "EC5 9.2.5.2", y_["batten"], y_["screw"], y_["batten"] / y_["screw"])
+                if y_["way"] == "nails":
+                    for e in (-8, 8):                                    # two nails, side by side along the batten, set apart along the rafter
+                        j.put("nail", (x + e / 4, v_ + e, 73), (x + e / 4, v_ + e, -47), 3.4)
+                else:
+                    j.put("screw", (x + 4, v_ + 6, 73), (x + 4, v_ + 6, -47), 5)
+        j.row("Strap pulled, {} pair{} at each end".format(y_["pairs"], "s" if y_["pairs"] > 1 else ""), "EC3 6.2.3", y_["pull"], y_["strap"], y_["pull"] / y_["strap"]).row(("Two nails 3.4×120 at a crossing, holding the rafter straight" if y_["way"] == "nails" else "Each batten screw 5×120, holding the rafter straight"), "EC5 9.2.5.2", y_["batten"], y_["screw"], y_["batten"] / y_["screw"])
         wu = 1.5 * s["qp"] * (0.2 - min(zones_ for zones_ in (s["zones"]["F"], s["zones"]["G"]))) * .35 * s["roof_spacing"]
-        px = fx.design(fx.screw_pull(5, 40) / 1000)
-        j.row("Batten uplift, screw pulled at the roof edge", "EC5 8.7.2", wu, px, wu / px)
+        px = 2 * fx.ring_nail(45, 120, 3.4, t_gap=27)[1] if y_["way"] == "nails" else fx.design(fx.screw_pull(5, 40) / 1000)
+        j.row("Batten uplift, {} pulled at the roof edge".format("nails" if y_["way"] == "nails" else "screw"), "EC5 8.3.2" if y_["way"] == "nails" else "EC5 8.7.2", wu, px, wu / px)
+        per = 1 / .35 / s["roof_spacing"]
+        j.d["unit_cost"] = "m² of roof"
+        j.need(per * (.006 if y_["way"] == "nails" else .008), ("Ring nail 3.4×120", 2 * per, .05) if y_["way"] == "nails" else ("Screw 5×120", per, .11))
         j.d["rows"].append(["Rafter sideways buckling, slenderness {}".format(y_["slender"]), "EC5 6.3.2", "0.35 m", "factor {:.2f}".format(y_["kz"]), round((1 - y_["kz"]), 3)])
         j.act("weight", (0, 450, -hc / 2), (0, -1, 0), y_["N"], "rafter is squeezed").act("weight", (0, -450, -hc / 2), (0, 1, 0), y_["N"], "lower part holds against it").act("weight", (0, 0, -hc / 2), (1, 0, 0), y_["batten"], "wants to bow sideways").act("weight", (sl_ + 200, 0, 50), (-1, 0, 0), y_["batten"], "batten holds it")
         for c_, sg in (("wind", 1), ("back", -1)):
             j.act(c_, (-200 if sg > 0 else sl_ + 200, -350, 50), (sg, 0, 0), y_["pull"] * math.cos(ang), "wind on the gable, share of this strap").act(c_, (sl_ / 2 - sg * math.cos(ang) * lg, -math.sin(ang) * lg, 2), (round(-sg * math.cos(ang), 3), round(-math.sin(ang), 3), 0), y_["pull"], "this strap holds, the other is slack").rest(c_, (0 if sg > 0 else sl_, -450, -hc / 2), "rafter holds")
-        j.act("lift", (sl_ / 2, 0, 72), (0, 0, 1), wu, "suction on each batten crossing").rest("lift", (0, 0, -hc / 2), "screw holds")
-        j.say("Straps go first, on top of the rafters, tightened with a tensioner. Two 4×40 nails at every rafter, twelve at each end.", "Then underlay, counter battens, and battens every 350 mm with one 5×120 screw at every crossing.", "Battens must lap over a rafter, never between two.")
-    out.append(j.done())
+        j.act("lift", (sl_ / 2, 0, 72), (0, 0, 1), wu, "suction on each batten crossing").rest("lift", (0, 0, -hc / 2), ("nails hold" if y_["way"] == "nails" else "screw holds"))
+        j.say("Straps go first, on top of the rafters, tightened with a tensioner. Two 4×40 nails at every rafter, {} at each end.".format(y_["size"][2]), "Then underlay, counter battens, and battens every 350 mm with {} at every crossing.".format("two 3.4×120 ring nails" if y_["way"] == "nails" else "one 5×120 screw"), "Battens must lap over a rafter, never between two.")
+    close(j, y=y_, bc=bc, hc=hc, xs=xs_)
 
     # corner
     cap6, mode6 = fx.wood_screw(45, 120)
@@ -491,7 +584,9 @@ def build(p, s, segs, openings, t):
     j.act("weight", (22, D / 2, 600), (0, 0, -1), ax / 2, "roof on each stud").rest("weight", (22, D / 2, 0), "floor carries")
     j.act("lift", (22, D / 2, 600), (0, 0, 1), max(.1, worst["lift"]), "bracing tips the wall").rest("lift", (22, D / 2, 0), "hold-down holds")
     j.say("6×120 screws every 300 mm in two rows.", "The upper top plate of one wall runs over the lower plate of the other and is nailed with six 3.1×90.", "The backing stud also gives the inside boards an edge.")
-    out.append(j.done())
+    n_c = math.ceil(H / .3) * 2
+    j.need(.012 * n_c + .1, ("Screw 6×120", n_c, .14), ("Nail 3.1×90 in the top plates", 6, .013))
+    close(j, cap6=cap6, vert=vert, out_=out_, ax=ax)
 
     # interior walls
     li, wi = L - 2 * t, W - 2 * t
@@ -534,9 +629,12 @@ def build(p, s, segs, openings, t):
     j.must("Screw in the backing stud", "EC5 8.7.2, 6d", ln - 45 - osb, 36)
     for c_, sg in (("wind", 1), ("back", -1)):
         j.act(c_, (0, D if sg > 0 else yi + 645, 625), (0, sg, 0), share, "outside wall pushes" if sg > 0 else "outside wall pulls away").act(c_, (0, yi + 645 if sg > 0 else D, 540), (0, -sg, 0), share, "interior wall holds")
-    j.act("weight", (-300, D / 2, 605), (0, 0, -1), ax, "roof goes past, into the outside studs").rest("weight", (-300, D / 2, 0), "floor carries").act("lift", (-300, D / 2, 605), (0, 0, 1), s["uplift_tie"], "roof, outside wall only").rest("lift", (-300, D / 2, 0), "stud angles hold")
+    j.act("weight", (-300, D / 2, 605), (0, 0, -1), ax, "roof goes past, into the outside studs").rest("weight", (-300, D / 2, 0), "floor carries").act("lift", (-300, D / 2, 605), (0, 0, 1), s["uplift_tie"], "roof, outside wall only").rest("lift", (-300, D / 2, 0), "stud fixings hold")
     j.say("6×{} screws every 300 mm in two rows through the end stud into the backing stud.".format(ln), "Stand the interior wall before the service cavity is built. Lay a strip of vapour barrier behind its end stud and tape the room side to it later.", *note)
-    out.append(j.done())
+    n_c = math.ceil(p["height"] / .3) * 2
+    back = lambda b: ("Backing stud 45×{}, its cost".format(b), 1, .045 * b / 1000 * p["height"] * 385)
+    j.need(.012 * n_c + .12, back(145), ("Screw 6×{}".format(ln), n_c, .12), ("Tie plate 60×240×2", 1, 1.1), ("Anchor nail 4×40", 12, .03))
+    close(j, yi=yi, osb=osb, c=c, share=share, ln=ln, ap=ap, note=note)
 
     c9, m9 = fx.wood_screw(45, 90)
     j = Joint("int_int", "Interior wall to interior wall", "teal2", "pcs", ii, "The same idea between two light walls. The boards go on afterwards, so the screws join wood to wood and not plasterboard.")
@@ -557,7 +655,8 @@ def build(p, s, segs, openings, t):
     j.act("weight", (0, c + 300, 605), (0, 0, -1), .3, "only its own weight").rest("weight", (0, c + 300, 0), "floor carries")
     j.say("6×90 screws every 300 mm in two rows into the backing stud.", *note)
     if ii:
-        out.append(j.done())
+        j.need(.012 * n_c + .1, back(95), ("Screw 6×90", n_c, .11), ("Tie plate 60×200×2", 1, .9), ("Anchor nail 4×40", 8, .03))
+        close(j, yi=c, osb=0, c=c, share=share, ln=90, ap=ap, note=note, inner=True)
 
     length = sum(abs(a2 - a1) + abs(b2 - b1) for a1, b1, a2, b2 in segs)
     if length:
@@ -575,10 +674,10 @@ def build(p, s, segs, openings, t):
             j.box("Double joist 2×45×{}".format(hj), "wood", -45, -420, -hj, 0, 420, 0).box("Double joist 2×45×{}".format(hj), "wood", 0, -420, -hj, 45, 420, 0)
             ci, mi = fx.wood_screw(45, 140, t_gap=22)
             for i, y in enumerate(range(-380, 381, 190)):
-                x = 15 if i % 2 else -15
+                x = 17 if i % 2 else -17
                 j.put("screw", (x, y, 68), (x, y, -72), 6)
             j.row("Each 6×140 screw, " + mi, "EC5 8.2.2, 8.7", each * 0.4, ci, each * .4 / ci)
-            j.must("Screw in the joist", "EC5 8.7.2, 6d", 73, 36).must("Screw to plate edge", "EC5 table 8.2, 3d with pilot hole", c / 2 - 15, 18)
+            j.must("Screw in the joist", "EC5 8.7.2, 6d", 73, 36).must("Screw to plate edge", "EC5 table 8.2, 3d with pilot hole", c / 2 - 17, 18)
             line = q["kg"] / 100 * p["height"]
             m = 1.35 * line * raw["joist"]["span"] ** 2 / 8 + 1.35 * raw["joist"]["g"] * raw["joist"]["span"] ** 2 / 8 + 1.5 * raw["joist"]["q"] * raw["joist"]["span"] ** 2 / 8
             cap = 2 * s["joist"][0] * s["joist"][1] ** 2 / 6 * 24 * .8 / 1.3 / 1e6
@@ -587,7 +686,9 @@ def build(p, s, segs, openings, t):
         for c_, sg in (("wind", 1), ("back", -1)):
             j.act(c_, (0, -sg * 420, 45), (0, sg, 0), each, "wall pushes along itself, each metre").act(c_, (45, sg * 420, -60), (0, -sg, 0), each, "floor holds")
         j.act("weight", (0, 0, 420), (0, 0, -1), q["kg"] / 100 * p["height"], "weight of the wall, each metre").rest("weight", (0, 0, -100 if slab else -hj), "slab carries" if slab else "joists carry")
-        out.append(j.done())
+        j.d["unit_cost"] = "metre of wall"
+        j.need(*((.12, ("Concrete screw 8×100", 2, .5), ("Damp-proof strip, m", 1, .3)) if slab else (.05, ("Screw 6×140", 2.5, .18), ("Second joist below the wall, m", 1, s["joist"][0] * s["joist"][1] / 1e6 * 385 * .5))))
+        close(j, each=each, c=c, note=note, q=q)
 
     hd = [((x, 0 if k == "S" else W) if k in "SN" else (0 if k == "W" else L, x)) + (zf,) for k, b in br.items() if b["holddowns"] for q_ in b["parts"] for x in q_]
     if hd:
@@ -635,5 +736,6 @@ def build(p, s, segs, openings, t):
         if not slab:
             j.row("Washer pressing into the beam", "EC5 10.4.3", T * 1e3 / 4900, 3 * 2.5 * .9 / 1.25, T * 1e3 / 4900 / (3 * 2.5 * .9 / 1.25), "N/mm²")
         j.say("Bracket with {} anchor nails 4×40 and one M16 rod.".format(n), "One at each end of every braced piece. Wind from one side lifts one end, wind from the other side lifts the other end.", "Sized for {:g} times the hand-calculated pull, without help from weight: the 3D model shows that the floor edge also hangs from the stiff piece.".format(more), "Double the floor joist under each end wall.", "Drawn shorter than real: the braced piece is 1.2 m long and full height.")
-        out.append(j.done())
+        j.need(.3, ("Hold-down bracket for {} nails".format(n), 1, 7 + .25 * n), ("Rod M16, washer and nuts", 1, 6), ("Anchor nail 4×40", n, .03))
+        close(j, T=T, n=n, ym=ym, far=far, tall=tall_, ax=ax)
     return out
