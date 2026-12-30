@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Parametric house</title>
+<meta name="claude:search" content="Concept calculator for a single-storey timber house. Sliders and dropdowns set site loads, rooms, wall layers, roof, foundation, services and building method; the page draws room plans, sun and daylight, pipes, ducts and cables, cross-section, frame, wind bracing, a 3D model of the house, screw piles in the ground, a whole-house 3D calculation with supports, loads, force diagrams, stresses in the boards and buckling, fire resistance, joints in 3D with their forces, a step-by-step 4D building sequence with every layer, pipe and cable, a building programme, cheaper and second-hand options and layer build-ups with dew point, and lists worked structural checks, quantities, cost and energy use. Also called a house configurator or timber frame estimator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="lib/barlow/barlow.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16181a);--ink:light-dark(#1b1d1f,#eceae6);--dim:light-dark(#5b6066,#a5a9ad);--line:light-dark(#d9d6d0,#3a3e42);--pine:light-dark(#e9b75f,#c8923a);--pine2:light-dark(#8a5a12,#f0c37a);--wet:light-dark(#cfe4ef,#24404f);--floor:light-dark(#faf3e4,#2a261d);--red:light-dark(#b3261e,#ff8a7d);--ins:light-dark(#f7dc94,#77602a);--outer:light-dark(#c9d3dc,#4a5a68);--osb:light-dark(#c98f4e,#a87238);--stone:light-dark(#c4c2be,#5c5c5a);--blue:light-dark(#1f6f9c,#7cc4ea);--panel:light-dark(#f5efe2,#211f1a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,4vw,38px);line-height:1.05}h2{font-size:22px;line-height:1.2;margin-bottom:12px}
+.wrap{max-width:1280px;margin:auto;padding:0 max(16px,3vw)}
+button,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.dim{color:var(--dim)}.row{display:flex;flex-wrap:wrap;gap:8px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--pine);color:#1b1d1f}header .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding-block:16px}
+header button{background:none;border-color:#1b1d1f}
+main.wrap{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:28px;padding-block:20px 36px}
+#draw{position:sticky;top:12px;align-self:start}
+#svg{width:100%;height:auto;display:block;max-height:62vh}
+#figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px 18px;border-top:2px solid var(--ink);padding-top:12px;margin-top:10px}
+#figs b{display:block;font-size:25px;line-height:1.1;font-weight:600}#figs span{font-size:14px;color:var(--dim)}
+#tabs button{padding:0 14px;font-weight:600}#subs{margin:6px 0 8px;gap:2px 4px}#subs button{border:0;border-bottom:3px solid transparent;border-radius:0;padding:0 9px;background:none;color:var(--ink)}#subs button[aria-pressed=true]{border-color:var(--red);font-weight:600}#sum3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:20px}#sum3 b{display:block;font-size:30px;line-height:1.1}#sum3 span{color:var(--dim)}.pic{width:100%;height:auto;display:block;max-height:60vh}.cv{width:100%;display:block;touch-action:none;cursor:grab;background:light-dark(#eef1f3,#1f2427);border-radius:6px}.now{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 18px;margin:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 0}.now b{font-size:20px}.play{align-items:center;margin:8px 0}.steps button{border:0;background:none;padding:2px 0;text-align:left;text-decoration:underline;text-underline-offset:3px;color:var(--ink);min-height:0;font:inherit}.steps td:first-child{min-width:180px}.steps td:last-child,.steps th:last-child{text-align:left;white-space:normal;min-width:240px;font-size:14px}.steps td:nth-child(2),.steps td:nth-child(4){white-space:nowrap}.steps tr.on td{background:color-mix(in srgb,#f0541e 18%,transparent)}.cb{position:absolute;right:6px;top:10px;width:78px;pointer-events:none;font-size:12px;line-height:1.15}.cb b{display:block;font-weight:600;margin-bottom:12px;text-align:right}.cb div{position:relative;height:230px}.cb i{position:absolute;right:0;top:0;bottom:0;width:14px;border:1px solid var(--ink)}.cb s{position:absolute;right:20px;transform:translateY(50%);text-decoration:none;font-variant-numeric:tabular-nums;white-space:nowrap}.cvw{position:relative}.cvw>span{position:absolute;transform:translate(-50%,-50%);background:var(--ink);color:var(--bg);font-size:13px;font-weight:700;border-radius:50%;width:22px;height:22px;line-height:22px;text-align:center;pointer-events:none}.cvw>em{position:absolute;transform:translate(-50%,-50%);background:var(--bg);color:var(--ink);border:1px solid var(--dim);font-style:normal;font-weight:600;font-size:13px;line-height:18px;border-radius:4px;padding:0 5px;white-space:nowrap;pointer-events:none;max-width:96%;overflow:hidden;text-overflow:ellipsis}.words td,.words th{text-align:left!important;white-space:normal!important;vertical-align:top;padding-right:12px}.words td:first-child{min-width:92px}tr.lit td{background:light-dark(#fdf1cf,#3b3420)}.gantt{width:100%;min-width:640px;display:block}ol.leg{margin:8px 0;padding-left:26px;columns:2 230px;font-size:14px}ul.do{margin:6px 0;padding-left:20px}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px;margin-top:14px}.cvw>em.hold{border-color:#2e7d4f;border-width:2px}.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;margin:6px 0}.key i{display:inline-block;width:18px;height:5px;margin-right:6px;vertical-align:middle}.jt{display:flex;flex-wrap:wrap;gap:6px}.jt button{font-size:14px;padding:0 10px;min-height:40px}.jt i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}#note{font-size:14px;min-height:21px}#figs em{display:block;font-style:normal;font-size:14px;font-weight:600;color:var(--red);min-height:21px}#alts{margin-top:10px}#alts button{min-height:44px;font-size:14px;line-height:1.2;text-align:left;padding:5px 12px}
+#route{margin:12px 0 0;font-size:17px}
+#view .scroll{overflow-x:auto}#view h3{font-size:18px;margin:14px 0 6px}#view{overflow-x:clip;min-height:300px;padding-top:12px}#bu{width:100%;height:auto;display:block}.lay{display:grid;grid-template-columns:18px minmax(0,1fr) 62px;gap:10px;align-items:center;border-bottom:1px solid var(--line);min-height:44px;font-size:15px}.lay>i{height:18px;border:1px solid var(--dim)}.lay b{text-align:right;font-weight:600}.lay select{width:100%;font-size:15px;min-height:40px;margin:2px 0}#net{min-width:760px;width:100%;display:block}.two{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:15px;margin-bottom:6px}.two b{text-align:right;font-weight:600}.two>div{grid-column:1/-1;height:8px;background:var(--line);position:relative}.two>div i{position:absolute;top:0;height:100%}
+[data-how]{cursor:help}dt[data-how],td[data-how],.bar span[data-how],#sum3 span[data-how],#figs span[data-how],label[data-how] u,.lay [data-how]{text-decoration:underline dotted var(--dim) 1px;text-underline-offset:4px}label u{text-decoration:none}#tip{position:fixed;z-index:9;max-width:min(340px,92vw);background:var(--ink);color:var(--bg);padding:9px 12px;border-radius:6px;font-size:14px;line-height:1.4;pointer-events:none}
+@media(max-width:860px){main.wrap{grid-template-columns:minmax(0,1fr)}#draw{position:static}#svgbox{position:sticky;top:0;background:var(--bg);z-index:2}#svg{max-height:44vh}}
+</style>
+<header><div class="wrap"><h1>Parametric house</h1><div class="row"><button id="p60">Two bedrooms under 60 m²</button><button id="p3">Three bedrooms</button><button id="copy">Copy settings</button><button id="reset">Reset</button></div></div></header>
+<main class="wrap">
+<section id="draw" aria-label="Drawing">
+<div class="row" id="tabs" role="group" aria-label="View"></div>
+<div class="row" id="subs" role="group" aria-label="View in this group"></div><div id="svgbox"><svg id="svg" role="img" aria-label="House drawing"></svg></div><p id="note" class="dim"></p>
+<div id="view" hidden></div>
+<div class="row" id="alts"></div>
+<p id="route"></p><div id="figs"></div>
+<p id="status" class="dim" role="status">Starting the calculation engine…</p>
+</section>
+<style>
+details{border-top:1px solid var(--line)}details:last-child{border-bottom:1px solid var(--line)}
+summary{display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:48px;cursor:pointer;font-weight:600;list-style:none}
+summary::-webkit-details-marker{display:none}summary span{font-weight:400;color:var(--dim);font-size:14px;text-align:right}
+summary::before{content:"+";width:14px;flex:none;color:var(--red);font-size:20px}details[open] summary::before{content:"–"}summary i{flex:1;font-style:normal}
+.f{padding:4px 0 12px 26px}.f label{display:flex;justify-content:space-between;gap:10px;font-size:15px}.f output{font-weight:600;white-space:nowrap}
+.f input{width:100%;height:32px;accent-color:var(--red);margin:0;font-size:16px}.f select{width:100%;margin-top:4px;font-size:16px}
+fieldset{border:0;margin:0;padding:0}
+</style>
+<form id="form" aria-label="Settings"><fieldset id="fields"></fieldset></form>
+</main>
+<style>
+#low{background:var(--panel)}#low .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:36px;padding-block:32px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;font-size:15px;margin-bottom:9px}.bar>b{text-align:right;font-weight:600}.bar>div{grid-column:1/-1;height:8px;background:var(--line)}.bar i{display:block;height:100%;background:var(--pine)}.bar.bad i{background:var(--red)}
+#warn li{margin-bottom:6px}#warn{padding-left:20px;margin:0 0 18px;color:var(--red)}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:7px 8px 7px 0;border-bottom:1px solid var(--line);text-align:left}td:nth-child(n+2),th:nth-child(n+2){text-align:right;white-space:nowrap}tr.g td{font-weight:700;border-bottom:2px solid var(--ink);padding-top:18px}
+dl{display:grid;grid-template-columns:1fr auto;gap:7px 14px;margin:0;font-size:15px}dd{margin:0;font-weight:600;text-align:right}
+</style>
+<div id="low"><div class="wrap">
+<section><h2>Room sizes</h2><div id="sizes"></div><p id="spare" style="margin-top:12px"></p><button type="button" id="fit" style="margin-top:12px">Find the smallest house that fits</button></section>
+<section><h2>Rough structural checks</h2><ul id="warn"></ul><div id="checks"></div><p class="dim">Share of capacity used, by hand rules. The 3D calculation, joints and fire have their own views under Structure. Floor vibration is not checked. A certified structural engineer has to confirm everything before you build.</p></section>
+<section><h2>Heat loss</h2><div id="heat"></div><dl id="uvals"></dl></section>
+<section><h2>Services</h2><dl id="serv"></dl></section>
+</div></div>
+<section class="wrap" style="padding-block:32px"><h2>Rough cost</h2><div id="sum3"></div><div class="scroll"><table id="sum"></table></div>
+<p class="dim" style="margin:12px 0 28px">Timber, screw pile and window prices come from Latvian suppliers in December 2026. All others, and all working hours, are estimates. Not included: design and permits, energy certificate, plot, road, terrace, fence and loan costs.</p>
+<h2>Materials and work</h2><div class="scroll"><table><thead><tr><th>Item</th><th>Quantity</th><th>Hours</th><th>Materials</th></tr></thead><tbody id="items"></tbody></table></div></section>
+<div id="tip" role="tooltip" hidden></div>
+<script src="draw.js"></script><script src="lib/three.min.js"></script><script src="fem.js"></script><script src="model3d.js"></script><script src="views.js"></script><script src="views2.js"></script><script src="sketch.js"></script><script src="fe.js"></script><script src="build4d.js"></script><script src="app.js"></script></body></html>

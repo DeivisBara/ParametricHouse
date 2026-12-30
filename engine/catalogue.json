@@ -1,0 +1,60 @@
+{
+ "note": "EUR without VAT. 'checked' prices come from Latvian supplier pages read in December 2026; everything else is an estimate to be replaced with quotes.",
+ "checked": {"c24": "supplier list price", "pile": "supplier price per metre, installed", "window": "supplier from-prices, rounded up"},
+ "insulation": {
+  "mineral": {"label": "Mineral wool", "lambda": 0.035, "price": 48, "kg": 20},
+  "cellulose": {"label": "Blown cellulose", "lambda": 0.039, "price": 45, "kg": 50},
+  "woodfibre": {"label": "Wood fibre batts", "lambda": 0.038, "price": 95, "kg": 50}},
+ "outer": {
+  "none": {"label": "None", "mm": 0, "price": 0}, "mw30": {"label": "30 mm facade wool", "mm": 30, "price": 6},
+  "mw50": {"label": "50 mm facade wool", "mm": 50, "price": 9}, "mw80": {"label": "80 mm facade wool", "mm": 80, "price": 14},
+  "mw100": {"label": "100 mm facade wool", "mm": 100, "price": 17}},
+ "vapour": {
+  "pe": {"label": "PE membrane", "sd": 50, "price": 0.8}, "smart": {"label": "Humidity-variable membrane", "sd": 8, "price": 2.8},
+  "osb": {"label": "Taped OSB sheathing", "sd": 2.4, "price": 1.2}, "none": {"label": "None", "sd": 0.05, "price": 0}},
+ "windbarrier": {
+  "membrane": {"label": "Breathable membrane", "mm": 0.5, "sd": 0.05, "price": 1.5, "kg": 0.2, "h": 0.05},
+  "gypsum": {"label": "Wind-barrier gypsum 9.5 mm", "mm": 9.5, "sd": 0.1, "price": 5.5, "kg": 7, "h": 0.12},
+  "fibre": {"label": "Wood fibre board 25 mm", "mm": 25, "sd": 0.13, "price": 11, "kg": 6, "h": 0.12}},
+ "cladding": {
+  "timber": {"label": "Timber boards 21 mm", "mm": 21, "price": 28, "kg": 11, "h": 0.6},
+  "rough": {"label": "Rough-sawn boards, untreated 22 mm", "mm": 22, "price": 13, "kg": 11, "h": 0.5},
+  "metal": {"label": "Metal profile", "mm": 1, "price": 16, "kg": 5, "h": 0.35},
+  "fibrecement": {"label": "Fibre cement 8 mm", "mm": 8, "price": 38, "kg": 15, "h": 0.6},
+  "render": {"label": "Render on cement board", "mm": 18, "price": 42, "kg": 24, "h": 0.9}},
+ "inner": {
+  "gypsum": {"label": "Gypsum board 12.5 mm", "mm": 12.5, "price": 4.5, "kg": 9, "h": 0.2},
+  "double": {"label": "Two layers of gypsum", "mm": 25, "price": 9, "kg": 18, "h": 0.35},
+  "timber": {"label": "Timber panelling 15 mm", "mm": 15, "price": 20, "kg": 7, "h": 0.4}},
+ "partition": {
+  "t70": {"label": "Timber studs 45×70, gypsum", "core": 70, "board": 12.5, "price": 16, "kg": 26, "h": 0.75, "stud": "timber"},
+  "t95": {"label": "Timber studs 45×95, gypsum", "core": 95, "board": 12.5, "price": 18, "kg": 28, "h": 0.75, "stud": "timber"},
+  "s75": {"label": "Steel studs 75 mm, gypsum", "core": 75, "board": 12.5, "price": 17, "kg": 24, "h": 0.65, "stud": "steel"},
+  "s75osb": {"label": "Steel studs 75 mm, OSB and gypsum", "core": 75, "board": 24.5, "price": 30, "kg": 39, "h": 0.9, "stud": "steel"},
+  "aac": {"label": "Aerated concrete blocks 100 mm", "core": 100, "board": 10, "price": 24, "kg": 85, "h": 1.1, "stud": "block"},
+  "lwa": {"label": "Expanded clay blocks 100 mm", "core": 100, "board": 10, "price": 25, "kg": 125, "h": 1.3, "stud": "block"}},
+ "flooring": {
+  "parquet": {"label": "Click parquet or vinyl", "price": 25, "h": 0.4}, "laminate": {"label": "Laminate", "price": 14, "h": 0.32}, "plank": {"label": "Solid pine planks", "price": 34, "h": 0.6}, "osb": {"label": "Sanded and lacquered OSB", "price": 5, "h": 0.3}},
+ "roofing": {
+  "metal": {"label": "Steel sheet", "price": 14, "kg": 6, "min_pitch": 8, "h": 0.35},
+  "shingle": {"label": "Bitumen shingle on OSB", "price": 24, "kg": 18, "min_pitch": 12, "h": 0.55},
+  "tile": {"label": "Concrete tile", "price": 26, "kg": 45, "min_pitch": 18, "h": 0.5}},
+ "window": {
+  "single": {"label": "Single glazed", "u": 5.0, "g": 0.85, "tv": 0.9, "price": 80}, "double": {"label": "Double glazed", "u": 1.3, "g": 0.6, "tv": 0.8, "price": 115},
+  "triple": {"label": "Triple glazed", "u": 0.95, "g": 0.52, "tv": 0.73, "price": 155}, "passive": {"label": "Triple glazed, warm frame", "u": 0.8, "g": 0.5, "tv": 0.71, "price": 190}},
+ "heating": {
+  "airair": {"label": "Air-to-air heat pump", "price": 1500, "cop": 3.0, "fuel": "electricity", "h": 10},
+  "airwater": {"label": "Air-to-water heat pump", "price": 7500, "cop": 3.2, "fuel": "electricity", "h": 60},
+  "combo": {"label": "Wood stove with air-to-air heat pump", "price": 3900, "cop": 3.0, "fuel": "electricity", "h": 30},
+  "electric": {"label": "Electric panels", "price": 700, "cop": 1.0, "fuel": "electricity", "h": 8},
+  "stove": {"label": "Wood stove and flue", "price": 2400, "cop": 0.75, "fuel": "firewood", "h": 20}},
+ "price": {"c24": 385, "gl": 680, "truss_m3": 900, "osb": 6, "batten": 2.0, "membrane": 1.5, "pile_m": 51, "pad": 60, "slab": 85, "eps": 85,
+  "door_ext": 900, "door_int": 180, "board": 9, "strap": 14, "holddown": 9, "fixings": 0.06, "gutter": 14, "soffit": 22, "flashing": 9,
+  "el_point": 22, "el_board": 450, "pv": 850, "fixture": 320, "pipe": 14, "tank": 450, "natural": 400, "hrv": 3500,
+  "w_central": 1500, "w_well": 4500, "s_central": 1800, "s_bio": 3800, "s_septic": 2200,
+  "floor": 25, "wall": 6, "tile": 28, "kitchen": 3000, "crane_day": 650, "truck_km": 2.2, "design": 25,
+  "irafter": 9.5, "hanger": 3.2, "floor_angle": 1.4},
+ "timber": {"C24": {"fm": 24, "fv": 4.0, "fc0": 21, "ft0": 14.5, "E": 11000, "E05": 7400, "gM": 1.3}, "GL24h": {"fm": 24, "fv": 3.5, "fc0": 24, "ft0": 19.2, "E": 11500, "E05": 9600, "gM": 1.25}},
+ "sections": {"irafter": [[60,240],[60,300],[60,360],[60,400]], "joist": [[45,195],[45,220],[45,245],[70,245]], "rafter": [[45,195],[45,220],[45,245],[70,245],[90,315]],
+  "chord": [[45,95],[45,120],[45,145],[45,195],[45,220],[70,220]], "beam": [[90,225],[90,270],[90,315],[115,315],[115,360]], "lintel": [[90,145],[90,195],[90,245],[90,315]]}
+}

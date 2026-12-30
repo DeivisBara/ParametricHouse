@@ -1,0 +1,11 @@
+// Solves a house written by the engine. Supports must carry exactly the loads, the feet of the walls the weight above them,
+// the nails of every board must balance, and the parts sized by hand rules must hold in 3D too. Run by test_engine.py
+const F = require('../fem.js'), m = JSON.parse(require('fs').readFileSync(process.argv[2])), M = F.build(m); let bad = 0; const fail = (...a) => { bad++; console.error(...a) };
+for (const c of m.cases) {
+  const r = F.combine(M, c.mix), R = [0, 0, 0]; r.react.forEach(q => q.slice(0, 3).forEach((v, i) => R[i] += v || 0)); if (R.some((v, i) => Math.abs(v + r.load[i]) > .5)) fail(c.key, 'supports', R, r.load); if (r.bars.some(b => b.pts.some(p => Math.hypot(...p.d) > .08))) fail(c.key, 'moves too much');
+  r.boards.forEach((b, i) => { let x = 0, y = 0, t = 0; b.F.forEach((f, j) => { t += Math.abs(f); if (j % 2) y += f; else x += f }); if (Math.hypot(x, y) > 1e-6 * t + 1e-6) fail(c.key, 'nails of board', i, x, y); if (!c.plain && b.use > 1.15) fail(c.key, 'board', m.boards[i].g, b.use) });
+  if (!c.plain) r.bars.forEach((b, i) => { const s = m.secs[m.bars[i][2]], u = F.used(s, b.pts, c.kmod); if (u > 1.15) fail(c.key, s.name, u) });
+  if (c.key === 'use') { let foot = 0, above = 0; const low = n => Math.abs(m.nodes[n][2]) < .01, wall = g => 'SNWE'.includes(g) || g.startsWith('inner'); m.bars.forEach((q, i) => { if (!wall(q[5]) || !/stud|wall strap/.test(m.secs[q[2]].kind)) return; const e = r.bars[i].ends, R = M.bars[i].R; for (const [n, o] of [[q[0], 0], [q[1], 6]]) if (low(n)) foot -= R[0][2] * e[o] + R[1][2] * e[o + 1] + R[2][2] * e[o + 2] }); M.boards.forEach((B, i) => { if (wall(m.boards[i].g)) B.frame.forEach((n, j) => { if (low(n)) foot -= r.boards[i].F[2 * j] * B.e1[2] + r.boards[i].F[2 * j + 1] * B.e2[2] }) });
+    for (const s of ['G', 'S1', 'S2']) { for (const [i, , , g] of m.sets[s].bars) if (!low(m.bars[i][0]) && m.nodes[m.bars[i][0]][2] > 0 || m.nodes[m.bars[i][1]][2] > .01) above += g * M.bars[i].L; for (const [n, , , g] of m.sets[s].nodes || []) if (m.nodes[n][2] > .01) above += g }
+    if (Math.abs(foot - above) > .04 * Math.abs(above)) fail('feet of the walls', foot, 'weight above', above) } }
+process.exit(Math.min(bad, 100));
